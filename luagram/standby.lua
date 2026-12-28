@@ -32,7 +32,7 @@ end
 
 -- Call once from lock.lua on_load. The returned view is updated in place for
 -- on_draw, which can run both before and after an asynchronous completion.
-function M.start(ctx, load_session)
+function M.start(ctx, load_session, refresh)
     local state = ctx.state.luagram_standby
     if not ctx.lock or type(state) ~= "table" or not integer(state.interval, 30, 3600) then
         return { status = "off" }
@@ -99,7 +99,8 @@ function M.start(ctx, load_session)
         local session = load_session(ctx)
         if not session then return finish(nil) end
         local client = require("luagram.client").new(io, session)
-        client:unread(finish)
+        if refresh then return refresh(client, finish) end
+        return client:unread(finish)
     end)
     if not ok then finish(nil) end
     return view

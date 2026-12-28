@@ -1,2 +1,114 @@
-# luagram
-A lightweight, platform-independent Telegram client library handling MTProto, authentication, encryption, sessions, messaging, synchronization and media.
+# LuaGram
+
+LuaGram lets a Lua application use a Telegram account directly. Read a chat,
+send a reply, synchronize changes or transfer a file without running a relay.
+This independent project uses the [Telegram API](https://core.telegram.org/api).
+It is not affiliated with Telegram.
+
+**Development preview.** The offline tests exercise the wire protocol, the
+API schema and the native bindings. Real account interoperability and reader
+hardware remain to be tested. Use a dedicated test account.
+
+## Choose a client
+
+**Portable MTProto** works with Lua 5.3–5.5, including 32-bit builds. The host
+supplies HTTPS, random bytes, hashes, time and gzip. LuaGram handles encryption,
+packet validation, requests, updates and Telegram's binary types. Start with
+[the Linux test](docs/live.md) or the [host interface](docs/transport.md).
+A new installation needs a dedicated Telegram authorization key. The Linux
+test helper creates it locally with Telethon, then exits. There is no persistent
+Python service. The portable library cannot yet negotiate that initial key
+on its own.
+
+**Native TDLib** uses Telegram's C++ library through a small Lua binding to
+`libtdjson`. On supported desktop hosts this gives you TDLib's login state
+machine, database, file handling and complete JSON interface. Start with the
+[desktop guide](docs/tdlib.md). The two clients maintain independent sessions.
+
+## Try it without an account
+
+In a checkout with Lua 5.4 installed, run the portable tests and inspect
+a real encoded Telegram request.
+
+```bash
+make test
+lua5.4 -e 'local tl = require("luagram.tl")
+local bytes = tl.encode({ _ = "updates.getState" })
+print("Telegram layer", tl.layer, tl.decode(bytes)._, #bytes)'
+```
+
+To install just the portable modules from the checkout with LuaRocks, run
+`luarocks --lua-version=5.4 make --local luagram-scm-1.rockspec`. This
+source build does not require a published rock. The Linux adapters below
+are separate builds run from the checkout.
+
+For the Linux adapters on Ubuntu, install the build dependencies and run
+the native tests too.
+
+```bash
+sudo apt update
+sudo apt install build-essential pkg-config lua5.4 liblua5.4-dev libssl-dev libcurl4-openssl-dev zlib1g-dev
+make check
+```
+
+[Sign in with a test account](docs/live.md) to check the direct connection.
+The first check reads a small sample without sending messages. The two write
+tests target Saved Messages only.
+
+## Use the portable library
+
+Pass an adapter and a session from your application's secure store. This
+function retrieves the first page of chats with their unread counts.
+
+```lua
+local LuaGram = require("luagram")
+
+local function inbox(adapter, session, done)
+    local client = LuaGram.new(adapter, session)
+    client:dialogs({ limit = 10 }, function(page, err, code)
+        if not page then return done(nil, err, code) end
+        return done(page.items)
+    end)
+end
+
+return inbox
+```
+
+The same client supports history, search, replies, forum topics, comments,
+typing and read receipts, editing, forwarding, reactions, message deletion
+and sponsored messages. Synchronization and media are optional modules.
+For less common operations, `client:request` accepts Telegram method tables.
+The pinned layer 237 schema covers 913 methods and 1,792 named constructors.
+Those counts describe encoding and decoding coverage. They do not imply
+end-to-end tests of every Telegram feature.
+
+## Resource use
+
+In one Linux run with Lua 5.5 compiled with `LUA_32BITS`, the portable client
+used about 320 KiB above the interpreter baseline after garbage collection.
+Holding a synthetic page of 20 text messages brought the increase to about
+359 KiB. Reproduce with `lua tests/footprint.lua`. These are retained Lua
+heap measurements. Startup peaks, large replies, graphics and host buffers
+need separate measurements on the target hardware.
+
+## Guides
+
+- [Client API and synchronization](docs/client.md)
+- [Images, streaming uploads and downloads](docs/media.md)
+- [Binary codec and updating the schema](docs/schema.md)
+- [MTProto transport, limits and adapter contract](docs/transport.md)
+- [Linux live tests and session revocation](docs/live.md)
+- [Native TDLib integration](docs/tdlib.md)
+- [XTApp integration, standby and icons](docs/xtapp.md)
+- [Contributing and running the checks](CONTRIBUTING.md)
+
+The portable path handles cloud chats. Secret Chats, calls, automatic
+cross-DC key negotiation and CDN downloads are outside the current portable
+implementation. A host application must implement Telegram's display,
+privacy and interaction requirements, including
+[sponsored messages](https://core.telegram.org/api/sponsored-messages) for
+channel clients. Review the [Telegram API terms](https://core.telegram.org/api/terms)
+before distribution.
+
+Licensed under [Apache-2.0](LICENSE). Telegram and third-party dependencies
+retain their own terms and licenses.
