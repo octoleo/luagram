@@ -1,0 +1,63 @@
+name: Check LuaGram
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: luagram-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: ['5.3', '5.4', '5.5-32']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the portable suite
+        run: |
+          if [[ "${{ matrix.lua }}" == "5.5-32" ]]; then
+            archive="$RUNNER_TEMP/lua.tar.gz"
+            curl --fail --show-error --silent --retry 3 https://www.lua.org/ftp/lua-5.5.0.tar.gz -o "$archive"
+            echo "57ccc32bbbd005cab75bcc52444052535af691789dba2b9016d5c50640d68b3d  $archive" | sha256sum -c -
+            tar -xzf "$archive" -C "$RUNNER_TEMP"
+            make -C "$RUNNER_TEMP/lua-5.5.0" -j2 linux MYCFLAGS=-DLUA_32BITS
+            interpreter="$RUNNER_TEMP/lua-5.5.0/src/lua"
+            "$interpreter" -e 'assert(math.maxinteger == 2147483647 and string.packsize("n") == 4)'
+          else
+            interpreter=lua${{ matrix.lua }}
+            sudo apt-get update
+            sudo apt-get install -y "$interpreter"
+          fi
+          make test LUA="$interpreter"
+
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run native adapters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblua5.4-dev lua5.4 libcurl4-openssl-dev libssl-dev zlib1g-dev lua-cjson
+          make test-native
+      - name: Exercise TDLib version and shutdown without an account
+        run: |
+          export LUAGRAM_TDJSON="$RUNNER_TEMP/libtdjson.so"
+          curl -fsSL --retry 3 -o "$LUAGRAM_TDJSON" https://github.com/AlexXanderGrib/prebuilt-tdlib/releases/download/0.1.8.73-61f2c63/libtdjson-x64-glibc.so
+          echo "4c91ca97e50d87330b1569f4a0951cac4a252752899582db53a0eb2d36f63696  $LUAGRAM_TDJSON" | sha256sum -c -
+          make test-tdlib
+      - name: Check generated descriptors against the pinned Telegram schema
+        run: |
+          LUA=lua5.4 bash tools/schema.sh
+          git diff --exit-code -- luagram/schema.lua luagram/schema_extra.lua
