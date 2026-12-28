@@ -1,6 +1,6 @@
 # XTEINK integration
 
-Bundle the `luagram/` directory as Lua source in the XTApp package. Create a fresh
+Bundle `luagram.lua` and the Lua source files under `luagram/` in the XTApp package. Create a fresh
 `require("luagram.xtapp").new(ctx)` for each session. The adapter sends binary
 HTTPS requests directly to Telegram. The firmware reconnects saved Wi-Fi when
 a request starts. It checks TLS using its trusted roots, so the clock must
@@ -85,6 +85,14 @@ last success. Status is `off`, `cached`, `checking`, `fresh`, `stale` or
 `unsaved`. A failed refresh retains the previous count and doubles the delay
 up to one hour. A longer Telegram flood-wait deadline survives additional
 wakes. The next success restores the configured interval.
+
+For an application that needs a different refresh policy, pass a third
+argument to `standby.start(ctx, load_session, refresh)`. LuaGram calls
+`refresh(client, finish)` only on eligible wakes. Use one small RPC and
+call `finish(count)` or `finish(nil, error)` once. For example, a host can
+request one account difference page and commit it to its own encrypted
+cache before reporting the count. Never advance a cursor after a failed
+write. The same timeout and backoff apply.
 
 ### Firmware limits
 
