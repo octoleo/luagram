@@ -43,7 +43,7 @@ function M.resolve(index, raw, fallback)
     local ref = M.reference(raw)
     if not ref then return fallback end
     local key = M.key(ref)
-    if fallback and M.key(fallback) == key then
+    if fallback and fallback.id and M.key(fallback) == key then
         local fresh = index[key]
         if not fresh then return fallback end
         if fresh.minimal then

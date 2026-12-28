@@ -143,6 +143,10 @@ function Client:logout(callback)
     return self:request({ _ = "auth.logOut" }, callback)
 end
 
+function Client:actions()
+    return require("luagram.actions").new(self)
+end
+
 function Client:sync()
     return require("luagram.sync").new(self)
 end

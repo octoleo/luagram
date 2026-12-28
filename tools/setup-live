@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# No elevated privileges. See docs/live.md for the Ubuntu prerequisites.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+for program in lua5.4 make pkg-config cc gpg python3; do
+    command -v "$program" >/dev/null || { echo "Missing $program. See docs/live.md." >&2; exit 1; }
+done
+make check
+python3 -m venv .venv
+.venv/bin/python -I -m pip install --disable-pip-version-check 'Telethon==1.45.0'
+.venv/bin/python -I tests/login.py
+echo 'Ready. Run tools/live login in an interactive terminal.'

@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+ulimit -c 0
+cd "$(dirname "$0")/.."
+session=${LUAGRAM_SESSION:-"${XDG_STATE_HOME:-$HOME/.local/state}/luagram/test.gpg"}
+if [[ "$session" != /* ]]; then
+    echo "LUAGRAM_SESSION must be an absolute path." >&2
+    exit 2
+fi
+if [[ -t 0 ]]; then GPG_TTY=$(tty); export GPG_TTY; fi
+case "${1:-}" in
+    login)
+        if [[ ! -x .venv/bin/python || ! -f luagram/linux_native.so ]]; then
+            echo "Run the Ubuntu setup in docs/live.md before login." >&2
+            exit 2
+        fi
+        if [[ -e "$session" || -L "$session" ]]; then
+            echo "Refusing to replace a session. Use tools/live check or a new LUAGRAM_SESSION." >&2
+            exit 2
+        fi
+        mkdir -p -- "$(dirname "$session")"
+        exec .venv/bin/python -I tools/login.py "$session"
+        ;;
+    check|saved|media|logout)
+        if [[ ! -f luagram/linux_native.so ]]; then
+            echo "Run tools/setup-live before starting the Linux client." >&2
+            exit 2
+        fi
+        unset TELEGRAM_API_ID TELEGRAM_API_HASH
+        # Wait for authenticated decryption to complete before starting Lua.
+        # The session passes only through memory and the child's stdin.
+        python3 -I - "$session" "$1" <<'PY'
+import os
+import stat
+import subprocess
+import sys
+
+path, command = sys.argv[1:]
+try:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            sys.exit("Use a private session file owned by the current user (mode 0600).")
+        if not 0 < info.st_size < 8192:
+            sys.exit("Invalid session file size.")
+        plain = subprocess.run(["gpg", "--no-options", "--max-output", "274", "--decrypt"],
+                               stdin=stream, stdout=subprocess.PIPE, check=True).stdout
+except (OSError, subprocess.CalledProcessError):
+    sys.exit("Private session unavailable. Verify login, file permissions and GPG passphrase.")
+sys.exit(subprocess.run(["lua5.4", "-E", "examples/live.lua", command], input=plain).returncode)
+PY
+        ;;
+    *)
+        echo "Usage: tools/live login|check|saved|media|logout" >&2
+        echo "check reads only. saved and media write only to your Saved Messages. logout revokes this session." >&2
+        exit 2
+        ;;
+esac
