@@ -1,0 +1,65 @@
+name: Telegram in Docker
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Offline Docker and session checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check provisioning, session restore and isolation with synthetic input
+        run: |
+          /usr/bin/python3 -I tests/ci_session.py
+          docker build --file Dockerfile.live --tag luagram-live:ci .
+          /usr/bin/python3 -I tools/ci_session.py selftest
+      - name: Report the opt-in state
+        if: vars.LUAGRAM_LIVE != 'true' && github.event_name != 'workflow_dispatch'
+        run: echo 'Live Telegram is disabled. See docs/live.md for the one-time setup.' >> "$GITHUB_STEP_SUMMARY"
+
+  telegram:
+    name: Restore Telegram in two fresh containers
+    needs: docker
+    # Never use pull_request_target. Treat anyone with repository write access
+    # as trusted when using repository secrets. Fork and bot PRs stay offline.
+    if: >-
+      github.repository == 'octoleo/luagram' &&
+      github.actor != 'dependabot[bot]' &&
+      !endsWith(github.actor, '[bot]') &&
+      (vars.LUAGRAM_LIVE == 'true' || github.event_name == 'workflow_dispatch') &&
+      ((github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.type == 'User' &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
+    # One authorization key cannot be shared by concurrent clients. Keep this
+    # group independent of the cancel-on-push offline workflow.
+    concurrency:
+      group: luagram-telegram-account
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build a clean runner without credentials or PR artifacts
+        run: docker build --file Dockerfile.live --tag luagram-live:ci .
+      - name: Check identity, dialogs, history and synchronization twice
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          LUAGRAM_SESSION_B64: ${{ secrets.LUAGRAM_SESSION_B64 }}
+        run: |
+          ulimit -c 0
+          /usr/bin/python3 -I tools/ci_session.py verify

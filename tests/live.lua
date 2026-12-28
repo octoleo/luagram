@@ -14,6 +14,10 @@ local adapter = {
 }
 local list, payload, writes, revoked
 local function respond(q)
+    if q._ == "users.getUsers" then
+        assert(#q.id == 1 and q.id[1]._ == "inputUserSelf")
+        return { user }
+    end
     if q._ == "updates.getState" then
         return { _ = "updates.state", pts = 7, seq = 1, qts = 0, unread_count = 0, date = 500 }
     elseif q._ == "messages.getDialogs" then
@@ -58,7 +62,7 @@ function transport:call(body, callback)
 end
 package.loaded["luagram.linux"] = { new = function() return adapter end }
 package.loaded["luagram.mtproto"] = { new = function() return transport end }
-for _, mode in ipairs({ "check", "saved", "media", "logout" }) do
+for _, mode in ipairs({ "check", "portable", "saved", "media", "logout" }) do
     list, payload, writes, revoked = { message(1, "existing") }, nil, 0, false
     local printed = false
     local env = setmetatable({
@@ -68,6 +72,6 @@ for _, mode in ipairs({ "check", "saved", "media", "logout" }) do
     }, { __index = _G })
     assert(loadfile("examples/live.lua", "t", env))()
     assert(printed and revoked == (mode == "logout") and (payload ~= nil) == (mode == "media"))
-    assert(writes == ({ check = 0, saved = 2, media = 1, logout = 0 })[mode])
+    assert(writes == ({ check = 0, portable = 0, saved = 2, media = 1, logout = 0 })[mode])
 end
 print("Live runner offline checks passed")
