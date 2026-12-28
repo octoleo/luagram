@@ -1,108 +1,175 @@
-# Test a real Telegram account on Ubuntu
+# Sign in once and test LuaGram in GitHub Actions
 
-Use a dedicated test account you control. This connects to Telegram's
-**production network**. The local test uses a fresh Telegram session. It does
-not read an existing desktop login, use a bot or start a server.
+Use a dedicated Telegram test account with no private chats or administrative
+privileges. This connects to Telegram's **production network**. Sign in on
+your own machine, outside GitHub. Telegram needs a network connection for
+that first sign-in. You can export an existing login offline.
 
-## Prepare the checkout
+## One-time setup on Ubuntu
 
-From the repository root on Ubuntu 24.04 or newer, run
+From a trusted checkout on Ubuntu 24.04 or newer, install the dependencies
+and sign in to GitHub with permission to manage Actions secrets and variables
+on `octoleo/luagram`. Skip `gh auth login` if already signed in.
 
 ```bash
 sudo apt update
 sudo apt install build-essential pkg-config lua5.4 liblua5.4-dev libssl-dev \
-  libcurl4-openssl-dev zlib1g-dev python3-venv gnupg pinentry-curses
+  libcurl4-openssl-dev zlib1g-dev python3-venv gnupg pinentry-curses \
+  python3-cryptography gh
+gh auth login
 tools/setup-live
 ```
 
-The script builds the Linux adapters, runs the local checks, installs
-Telethon 1.45.0 into `.venv` and tests the helper against a simulated login.
-Use a normal user account in an interactive terminal. Only installing the
-Ubuntu packages needs elevated privileges.
+Use a normal user account in an interactive terminal. The setup script builds
+the Linux adapters, runs the tests, installs Telethon 1.45.0 in `.venv` and
+checks login with a simulated account. No local Docker installation is required.
 
-## Supply credentials privately
-
-Create your own application in [Telegram API development tools](https://my.telegram.org/apps).
-Use a numeric API ID and the corresponding 32-character API hash. By default
-`tools/live login` prompts for both with echo disabled. An existing local
-secret manager can supply `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` instead.
-There is no need to enter credentials into a file or shell history.
-
-- `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` are used only for initial login.
-- `LUAGRAM_SESSION` optionally selects an absolute path for the encrypted
-  file. The default is `${XDG_STATE_HOME:-$HOME/.local/state}/luagram/test.gpg`.
-  Use the same path for subsequent commands.
-- Enter the phone number with its country code, Telegram login code and any
-  two-step password only at the local prompts. Enter the GnuPG passphrase
-  in pinentry. Never send these values, the API hash, a QR token or a
-  session file in a message, issue, build log or PR.
+Get your numeric API ID and 32-character API hash from
+[Telegram API development tools](https://my.telegram.org/apps).
+If you already have a dedicated LuaGram test login that you can reserve for
+CI, set `LUAGRAM_SESSION` to its absolute path and run only `tools/live github`.
+For a new CI login run the following in the same shell.
 
 ```bash
-tools/live login
-tools/live check
-tools/live check
+export LUAGRAM_SESSION="$HOME/.local/state/luagram/ci.gpg"
+tools/live login &&
+tools/live check &&
+tools/live github
+unset LUAGRAM_SESSION TELEGRAM_API_ID TELEGRAM_API_HASH
 ```
 
-The first command asks Telethon to sign in using a blank memory session.
-It retrieves that dedicated data-center key, disconnects, encrypts the
-LuaGram session with GnuPG and exits. No Telethon database is created.
-If you exported credentials yourself, unset them after login with
-`unset TELEGRAM_API_ID TELEGRAM_API_HASH`.
+1. Enter your API ID, hash, phone number with country code, Telegram login
+   code and any two-step password at the local prompts. A secret manager can
+   supply `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. Choose a GnuPG passphrase
+   in pinentry. Keep all credentials out of chats, issues, logs and PRs.
+2. Login uses a fresh in-memory Telethon session, disconnects and saves only
+   an encrypted LuaGram session. The check starts the direct Lua client with
+   that login and verifies read access. Stop here if it fails.
+3. The GitHub command unlocks the local file and prompts for the same API
+   hash again unless supplied by your secret manager. The ID comes from the
+   session. It sends three repository Actions secrets to the GitHub CLI via
+   stdin and sets the repository variable `LUAGRAM_LIVE=true` last. Running
+   this command replaces existing values with those names.
 
-Each check verifies the encrypted file's ownership and permissions, completes
-authenticated decryption and passes the session to a new Lua process through
-stdin. LuaGram connects directly over HTTPS. It fetches update state, a small
-dialogs page, Saved Messages history and an account difference. It prints a
-pass result without message text, contacts or account IDs. The second run
-checks that the same authorization survives a process restart. It does not
-mark messages read or publish anything. A connected session may be visible
-to Telegram as online.
+Reserve this authorization for Actions from now on. Use a separate login for
+local development and a separate one for each reader, even for the same
+account. [Telegram may invalidate a key](https://core.telegram.org/api/errors#406-not-acceptable)
+if multiple connections use it concurrently from different IP addresses.
 
-## Optional write checks
+## What GitHub receives
 
-Run each command only if you want to create the described test messages
-in **your own Saved Messages**.
+- `TELEGRAM_API_ID` is the application ID used in the session.
+- `TELEGRAM_API_HASH` is the matching application hash.
+- `LUAGRAM_SESSION_B64` is one line of Base64 containing an encrypted
+  LuaGram login. The helper uses HKDF-SHA256 with a random salt, the API
+  hash and the ID to derive an AES-GCM key. A mismatched set fails before
+  Docker connects. Telegram authorizes resumed requests with the saved key.
+  Reopening a bundle checks local consistency, not the hash with Telegram.
+
+The phone number, login code, two-step password, GnuPG passphrase and local
+GPG file stay off GitHub. **The three secrets together give account access.**
+Only enable this in a repository where you trust everyone with write access.
+They can change workflows or code that handles credentials. Never put a CI
+login in a distributed application, firmware, Docker image or build artifact.
+
+### Manual alternative
+
+Run `tools/live export` with the same `LUAGRAM_SESSION` to create a private
+`.ci.b64` file beside the encrypted session. The command works offline and
+refuses to overwrite an earlier export. Under **Settings → Secrets and
+variables → Actions**, add the three repository secrets above, using the
+contents of the export for `LUAGRAM_SESSION_B64`. Add `LUAGRAM_LIVE` with
+value `true` on the **Variables** tab. Remove the export after transfer.
+Keep the original encrypted login private.
+
+## Verify the workflow
+
+Open **Actions → Telegram in Docker**. For the first test before merging,
+open the current trusted PR run and choose **Re-run all jobs**, or push
+another change to that PR. After the workflow reaches the default branch,
+you can also start a run manually.
+
+```bash
+gh workflow run telegram.yml --ref main --repo octoleo/luagram
+```
+
+- Every PR against `main` and every push to `main` tests the Docker image
+  with a synthetic encrypted login. The test container has networking disabled.
+- With `LUAGRAM_LIVE=true`, pushes to `main` and trusted same-repository
+  human PRs targeting `main` also run the live job. Forks and bot PRs stay
+  offline. A manual run on `main` requests the live check explicitly.
+- Look for **Restore Telegram in two fresh containers** and two PASS lines.
+  A skipped job means the account was never checked. An enabled job fails
+  on missing or inconsistent secrets. Live jobs queue to avoid concurrent
+  use of the same authorization.
+
+The runner builds an image without credentials. It decrypts the login in
+memory and passes it through stdin to two consecutive, non-root, read-only
+containers. The first uses OpenSSL for AES-IGE. The second uses LuaGram's
+portable Lua AES implementation. Both use the Linux host for HTTPS, hashes,
+time and randomness. Each verifies the current user, update state, a small
+dialogs page, Saved Messages history and an account difference. Neither sends
+messages, marks them read or logs out. Telegram may display the account as
+online. Logs omit message contents, account IDs and raw server responses.
+
+This verifies session reuse after process restarts. It does not test a
+reader's secure storage, initial authorization, Wi-Fi wake or power budget.
+
+## Local tests
+
+For local work, open another terminal and leave `LUAGRAM_SESSION` unset to
+use `${XDG_STATE_HOME:-$HOME/.local/state}/luagram/test.gpg`, or set it to
+another absolute path. Use `tools/live login` once per new login. Repeat
+`tools/live check` to verify a restart. Each check verifies the file's owner
+and permissions, waits for authenticated decryption and feeds Lua via stdin.
 
 ```bash
 tools/live saved
 tools/live media
 ```
 
-`saved` sends a uniquely tagged text and a reply, then checks the reply ID.
-`media` uploads a small text file, sends it with a caption, downloads it and
-compares the bytes. The test messages remain for inspection. These commands
-cannot take a recipient. Check Saved Messages before repeating a failed
-write, especially after a timeout. The media test reports `FILE_MIGRATE_N`
-if Telegram locates the file on a different DC.
+These two **optional local writes** create messages in **your own Saved
+Messages**. They are never invoked by the workflow. The first sends a text
+and reply and verifies the reply ID. The second uploads a small text file,
+sends it with a caption, downloads it and compares the bytes. The messages
+remain available for inspection. Check Saved Messages before repeating a
+failed write. The media test reports `FILE_MIGRATE_N` if Telegram locates
+the file on a different DC.
 
-## What to report
+## Troubleshooting
 
-Share the failing command name, OS, Lua version, Git commit and sanitized
-error name only. A typical successful run includes
-`PASS  Direct session, dialogs, Saved Messages history and update difference`.
-Do not paste terminal transcripts that contain account information.
+Share only the failing command name, OS, Lua version, Git commit and sanitized
+error name. A successful local check prints
+`PASS  Direct session, identity, dialogs, Saved Messages and update difference`.
 
-- `FLOOD_WAIT_N` means wait the full N seconds before retrying.
-- `AUTH_KEY_UNREGISTERED` or `SESSION_REVOKED` calls for checking the device
-  list and creating a fresh login if needed.
+- If provisioning fails, check `gh auth status` and repository permissions.
+  Correct any mismatch by setting the three values together again.
+- For `FLOOD_WAIT_N`, wait the full indicated interval before retrying.
+- For `AUTH_KEY_DUPLICATED`, `AUTH_KEY_UNREGISTERED`, `SESSION_EXPIRED`
+  or `SESSION_REVOKED`, stop automatic checks, inspect Telegram's device list
+  and provision a new dedicated session if necessary.
 - For `io_error` or `timeout` check the clock, CA certificates and connectivity
   to Telegram's data centers. Never disable certificate verification.
-- On an SSH terminal, confirm that GnuPG pinentry is available and that the
-  terminal has a TTY. If login or encryption fails after Telegram approved
-  it, revoke the unused session in Telegram under **Settings → Devices**.
+- Over SSH, use an interactive terminal with GnuPG pinentry. If login or
+  encryption fails after Telegram approves the device, revoke the unused
+  login in **Settings → Devices**.
 
-## Revoke access
+## Stop, rotate or revoke
+
+Pause automatic runs, avoid manual dispatch and wait for live jobs to finish.
 
 ```bash
-tools/live logout
+gh variable set LUAGRAM_LIVE --body false --repo octoleo/luagram
 ```
 
-After confirmation remove only the corresponding local encrypted test file.
-If the command fails, revoke **LuaGram Linux test** from another authorized
-Telegram client. Deleting a file alone leaves the Telegram device registered.
-Do not run the same key concurrently on different machines. The Linux helper
-is for testing and is separate from the [native TDLib login](tdlib.md).
+Revoke the corresponding **LuaGram Linux test** authorization in Telegram
+under **Settings → Devices**, or point `LUAGRAM_SESSION` at its local GPG
+file and run `tools/live logout`. Deleting the file alone leaves the device
+registered. After confirming revocation, remove the obsolete local file.
+For rotation, repeat the one-time login and upload. To retire the integration,
+remove its three Actions secrets after confirming no other workflows use them.
 
-Sources include the [Telegram application guide](https://core.telegram.org/api/obtaining_api_id),
-[authorization flow](https://core.telegram.org/api/auth) and
-[Telethon session documentation](https://docs.telethon.dev/en/stable/concepts/sessions.html).
+See [Telegram authorization](https://core.telegram.org/api/auth),
+[Telethon sessions](https://docs.telethon.dev/en/stable/concepts/sessions.html),
+[GitHub Actions secrets](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+and the separate [native TDLib login](tdlib.md).

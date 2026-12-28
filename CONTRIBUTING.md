@@ -59,8 +59,20 @@ needs a Telegram account.
 GitHub Actions checks Lua 5.3, 5.4 and 5.5 with 32-bit numeric types. It
 also rebuilds the schema, imports the portable rock outside the checkout,
 loads a checksum-pinned TDLib for a version and shutdown test, and exercises
-GnuPG and the login helper with throwaway data. No Telegram credentials belong
-in CI. The [live checks](docs/live.md) are separate and opt-in.
+GnuPG and the login helper with throwaway data. The Docker workflow exercises
+the session handoff with a synthetic login and no container network access.
+Contributors need no credentials. Maintainers can enable [read-only live
+checks](docs/live.md) for trusted changes with a dedicated CI login stored
+in Actions secrets. Keep real credentials out of all fixtures and builds.
+
+To run the Docker checks locally with Docker and `python3-cryptography` installed,
+run these commands from the checkout.
+
+```bash
+/usr/bin/python3 -I tests/ci_session.py
+docker build -f Dockerfile.live -t luagram-live:ci .
+/usr/bin/python3 -I tools/ci_session.py selftest
+```
 
 Before requesting review, describe the observable change, relevant Telegram
 layer or host API, tests run and anything still unverified. Update the

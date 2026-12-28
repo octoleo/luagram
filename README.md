@@ -51,9 +51,15 @@ sudo apt install build-essential pkg-config lua5.4 liblua5.4-dev libssl-dev libc
 make check
 ```
 
-[Sign in with a test account](docs/live.md) to check the direct connection.
-The first check reads a small sample without sending messages. The two write
-tests target Saved Messages only.
+## Test against Telegram
+
+[Sign in once on your own machine](docs/live.md) with a dedicated test
+account. Run `tools/live check` to verify direct access. Maintainers can run
+`tools/live github` to provision three Actions secrets and enable the
+[Docker workflow](.github/workflows/telegram.yml). Each trusted PR update
+and push to `main` then restores the same login in two fresh containers and
+checks identity, dialogs, history and synchronization. The workflow never
+sends a message. Use a separate authorization for local write tests.
 
 ## Use the portable library
 
@@ -97,7 +103,7 @@ need separate measurements on the target hardware.
 - [Images, streaming uploads and downloads](docs/media.md)
 - [Binary codec and updating the schema](docs/schema.md)
 - [MTProto transport, limits and adapter contract](docs/transport.md)
-- [Linux live tests and session revocation](docs/live.md)
+- [Local login, Docker checks in GitHub Actions and session revocation](docs/live.md)
 - [Native TDLib integration](docs/tdlib.md)
 - [XTApp integration, standby and icons](docs/xtapp.md)
 - [Contributing and running the checks](CONTRIBUTING.md)
