@@ -22,13 +22,20 @@ case "${1:-}" in
         mkdir -p -- "$(dirname "$session")"
         exec .venv/bin/python -I tools/login.py "$session"
         ;;
-    check|saved|media|logout)
-        if [[ ! -f luagram/linux_native.so ]]; then
+    check|saved|media|logout|github|export)
+        if [[ "$1" == github || "$1" == export ]]; then
+            command -v /usr/bin/python3 >/dev/null
+            /usr/bin/python3 -I -c "import cryptography" || { echo "Install python3-cryptography" >&2; exit 2; }
+            if [[ "$1" == github ]]; then
+                gh auth status --hostname github.com >/dev/null 2>&1 || { echo "Run gh auth login first." >&2; exit 2; }
+            fi
+        elif [[ ! -f luagram/linux_native.so ]]; then
             echo "Run tools/setup-live before starting the Linux client." >&2
             exit 2
+        else
+            unset TELEGRAM_API_ID TELEGRAM_API_HASH
         fi
-        unset TELEGRAM_API_ID TELEGRAM_API_HASH
-        # Wait for authenticated decryption to complete before starting Lua.
+        # Wait for authenticated decryption to complete before starting the consumer.
         # The session passes only through memory and the child's stdin.
         python3 -I - "$session" "$1" <<'PY'
 import os
@@ -44,15 +51,21 @@ try:
             sys.exit("Use a private session file owned by the current user (mode 0600).")
         if not 0 < info.st_size < 8192:
             sys.exit("Invalid session file size.")
+        environment = {k: v for k, v in os.environ.items() if k not in
+                       ("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "LUAGRAM_SESSION_B64")}
         plain = subprocess.run(["gpg", "--no-options", "--max-output", "274", "--decrypt"],
-                               stdin=stream, stdout=subprocess.PIPE, check=True).stdout
+                               stdin=stream, stdout=subprocess.PIPE, check=True, env=environment).stdout
 except (OSError, subprocess.CalledProcessError):
     sys.exit("Private session unavailable. Verify login, file permissions and GPG passphrase.")
-sys.exit(subprocess.run(["lua5.4", "-E", "examples/live.lua", command], input=plain).returncode)
+if command in ("github", "export"):
+    args = ["/usr/bin/python3", "-I", "tools/ci_session.py", command, path + ".ci.b64"]
+else:
+    args = ["lua5.4", "-E", "examples/live.lua", command]
+sys.exit(subprocess.run(args, input=plain).returncode)
 PY
         ;;
     *)
-        echo "Usage: tools/live login|check|saved|media|logout" >&2
+        echo "Usage: tools/live login|github|export|check|saved|media|logout" >&2
         echo "check reads only. saved and media write only to your Saved Messages. logout revokes this session." >&2
         exit 2
         ;;

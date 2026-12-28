@@ -1,0 +1,123 @@
+"""Exercise the operator-to-CI handoff without an account, Docker or GitHub access."""
+
+import base64
+import importlib.util
+import io
+import os
+import struct
+import subprocess
+import tempfile
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import TestCase, main, mock
+
+from cryptography.exceptions import InvalidTag
+
+spec = importlib.util.spec_from_file_location("ci", Path(__file__).resolve().parents[1] / "tools/ci_session.py")
+ci = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ci)
+
+API_ID = "321"
+API_HASH = "12" * 16
+SESSION = struct.pack("<4siBB", b"LG01", int(API_ID), 2, 0) + os.urandom(256)
+SUCCESS = b"PASS  Direct session, identity, dialogs, Saved Messages and update difference\n"
+
+
+def settings():
+    return dict(zip(ci.NAMES, [API_ID, API_HASH, ci.seal(SESSION, API_HASH)]))
+
+
+class PortableTest(TestCase):
+    def test_round_trip_and_rejection(self):
+        for raw in (SESSION, SESSION + b"12345678"):
+            blob = ci.seal(raw, API_HASH)
+            self.assertNotEqual(blob, ci.seal(raw, API_HASH))
+            self.assertEqual(ci.restore(API_ID, API_HASH, blob), raw)
+            altered = bytearray(base64.b64decode(blob))
+            altered[-1] ^= 1
+            with self.assertRaises(InvalidTag):
+                ci.restore(API_ID, API_HASH, base64.b64encode(altered))
+            for app_id, digest in (("322", API_HASH), (API_ID, "23" * 16)):
+                with self.assertRaises(InvalidTag):
+                    ci.restore(app_id, digest, blob)
+        for bad in (SESSION[1:], SESSION + b"a", SESSION[:8] + b"\6" + SESSION[9:],
+                    SESSION[:9] + b"\1" + SESSION[10:]):
+            with self.assertRaises(ValueError):
+                ci.seal(bad, API_HASH)
+
+    @mock.patch.object(ci.subprocess, "run")
+    def test_secret_values_go_only_to_gh_stdin(self, run):
+        values = settings()
+        ci.publish(*values.values())
+        self.assertEqual(run.call_count, 4)
+        for call, (name, value) in zip(run.call_args_list, values.items()):
+            self.assertEqual(call.args[0], ["gh", "secret", "set", name, "--repo", "octoleo/luagram"])
+            self.assertEqual(call.kwargs["input"], value.encode("ascii"))
+            self.assertTrue(call.kwargs["check"] and call.kwargs["capture_output"])
+        self.assertEqual(run.call_args.args[0][1:4], ["variable", "set", "LUAGRAM_LIVE"])
+        run.reset_mock()
+        run.side_effect = subprocess.CalledProcessError(1, "gh")
+        with self.assertRaises(subprocess.CalledProcessError):
+            ci.publish(*values.values())
+        self.assertEqual(run.call_count, 1)
+
+    @mock.patch.dict(os.environ, {"TELEGRAM_API_HASH": API_HASH}, clear=True)
+    def test_export_refuses_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
+            target = Path(directory) / "session.ci.b64"
+            with mock.patch.object(ci.sys, "stdin", buffer=io.BytesIO(SESSION)):
+                ci.prepare("export", target)
+            self.assertEqual(ci.restore(API_ID, API_HASH, target.read_text()), SESSION)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
+            os.environ["TELEGRAM_API_HASH"] = API_HASH
+            with mock.patch.object(ci.sys, "stdin", buffer=io.BytesIO(SESSION)):
+                with self.assertRaises(FileExistsError):
+                    ci.prepare("export", target)
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    @mock.patch.object(ci.subprocess, "run")
+    def test_missing_mismatched_or_failed_login_stops(self, run):
+        with self.assertRaises(SystemExit):
+            ci.verify()
+        os.environ.update(settings())
+        os.environ["TELEGRAM_API_ID"] = "1"
+        with self.assertRaises(InvalidTag):
+            ci.verify()
+        run.assert_not_called()
+        for status in (0, 1):
+            os.environ.update(settings())
+            run.reset_mock()
+            run.return_value = subprocess.CompletedProcess([], status, b"unexpected", b"private_data")
+            log = io.StringIO()
+            with redirect_stdout(log), self.assertRaises(SystemExit) as failure:
+                ci.verify()
+            self.assertNotIn("private_data", str(failure.exception) + log.getvalue())
+            self.assertEqual(run.call_count, 1)
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    def test_independent_sequential_containers(self):
+        values = settings()
+        os.environ.update(values)
+        calls = []
+
+        def docker(args, **kwargs):
+            self.assertTrue(set(os.environ).isdisjoint(ci.NAMES))
+            self.assertEqual(args[:2], ["docker", "run"])
+            self.assertIn("--read-only", args)
+            self.assertIn("--interactive", args)
+            self.assertNotIn("--env", args)
+            self.assertNotIn("-e", args)
+            self.assertEqual(kwargs["input"], SESSION)
+            self.assertTrue(kwargs["capture_output"])
+            calls.append(args[-1])
+            return subprocess.CompletedProcess(args, 0, SUCCESS, b"")
+
+        log = io.StringIO()
+        with mock.patch.object(ci.subprocess, "run", docker), redirect_stdout(log):
+            ci.verify()
+        self.assertEqual(calls, ["check", "portable"])
+        self.assertNotIn(values["LUAGRAM_SESSION_B64"], log.getvalue())
+
+
+if __name__ == "__main__":
+    main()

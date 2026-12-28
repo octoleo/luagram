@@ -1,4 +1,4 @@
--- Run through tools/live. The encrypted session never travels to CI.
+-- Read an authenticated LG01 session from stdin. Never log account content.
 local client = require("luagram.client")
 local session = require("luagram.session")
 local mode = arg[1]
@@ -6,6 +6,27 @@ local function run()
     local account = assert(session.decode(io.read(275)))
     assert(not account.test, "unexpected test DC")
     local host = require("luagram.linux").new()
+    if mode == "selftest" then
+        assert(account.api_id == 1 and account.dc == 2)
+        account.test = true
+        local function offline(url, body, done)
+            assert(url == "https://venus.web.telegram.org/api_test" and #body > 24)
+            done(nil, "offline")
+        end
+        host.post = offline
+        for i = 1, 2 do
+            if i == 2 then host.ige = nil end
+            local completed = false
+            client.new(host, account):unread(function(value, err)
+                assert(value == nil and err == "offline")
+                completed = true
+            end)
+            assert(completed)
+        end
+        print("PASS  Offline Docker session restore and encrypted requests")
+        return
+    end
+    if mode == "portable" then host.ige = nil end
     local c = client.new(host, account, { device = "LuaGram Linux test" })
     -- The Linux adapter completes synchronously. Never print a server payload.
     local function call(target, method, ...)
@@ -26,7 +47,9 @@ local function run()
         print("Session revoked. Remove the local encrypted test file.")
         return
     end
-    assert(mode == "check" or mode == "saved" or mode == "media")
+    assert(mode == "check" or mode == "portable" or mode == "saved" or mode == "media")
+    local identity = call(c, "request", { _ = "users.getUsers", id = { { _ = "inputUserSelf" } } })
+    assert(#identity == 1 and identity[1].self and not identity[1].bot and not identity[1].deleted)
     local sync = c:sync()
     local state = call(sync, "state")
     assert(state.pts and state.unread_count)
@@ -34,8 +57,8 @@ local function run()
     local self = { kind = "user", self = true }
     call(c, "history", self, { limit = 3 })
     call(sync, "account", state)
-    print("PASS  Direct session, dialogs, Saved Messages history and update difference")
-    if mode == "check" then return end
+    print("PASS  Direct session, identity, dialogs, Saved Messages and update difference")
+    if mode == "check" or mode == "portable" then return end
     local sample = "LuaGram " .. mode .. " check " .. c:new_id()
     local media = c:media()
     local options = {}
