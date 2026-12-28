@@ -1,0 +1,13 @@
+*.so
+*.o
+*.session
+*.session-*
+*.gpg
+*.key
+*.luagram
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+build/
