@@ -61,3 +61,19 @@ jobs:
         run: |
           LUA=lua5.4 bash tools/schema.sh
           git diff --exit-code -- luagram/schema.lua luagram/schema_extra.lua
+
+  login-helper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the local sign-in helper without credentials or Telegram traffic
+        run: |
+          bash -n tools/live
+          bash -n tools/setup-live
+          bash tests/session.sh
+          python3 -m venv .venv
+          .venv/bin/python -I -m pip install 'Telethon==1.45.0'
+          .venv/bin/python -I tests/login.py
