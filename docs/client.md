@@ -151,6 +151,13 @@ of a user's history. See [Telegram's update rules](https://core.telegram.org/api
 
 ## Authorization
 
+The app developer [registers the application](https://core.telegram.org/api/obtaining_api_id)
+and supplies its API ID and hash. People using the installed app can sign
+in with [Telegram's QR flow](https://core.telegram.org/api/qr-login) without
+registering their own API application. Each device creates its own session.
+A distributed app cannot guarantee secrecy of an embedded API hash. Keep the
+app credentials out of public source and never ship a user's login or a CI key.
+
 The [local login helper](live.md) provisions a fresh authorized session for
 desktop tests. The portable API below is for a host that has already
 established a **dedicated MTProto authorization key** on the correct DC.

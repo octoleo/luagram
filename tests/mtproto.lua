@@ -59,6 +59,11 @@ local function known_vector(provider)
     assert(checked and completed)
 end
 known_vector()
+for dc, name in ipairs({"pluto", "venus", "aurora", "vesta", "flora"}) do
+    local base = "https://" .. name .. ".web.telegram.org/"
+    assert(mtproto.endpoint(dc, false) == base .. "apiw1")
+    assert(mtproto.endpoint(dc, true) == base .. "apiw_test1")
+end
 
 -- Synthetic peer for service transitions. This hash double is deliberately
 -- confined to tests. The independent real-digest fixtures above test the wire.
@@ -175,6 +180,14 @@ do
     local error_body = pack("<I4i4B",0x2144ca19,420,12) .. "FLOOD_WAIT_9" .. "\0\0\0"
     e.deliver(packet(message(21,7,result(id2,error_body)),{salt="newsalt!"}))
     assert(e.err == "FLOOD_WAIT_9" and e.code == 420 and e.count == 2 and not t.busy)
+end
+
+-- A transport rejection must never trigger a second request or erase a key.
+do
+    local t, e = peer()
+    e.deliver(nil, "http_403")
+    assert(e.err == "http_403" and e.count == 1 and #e.sent == 1)
+    assert(t.auth == auth and t.needs_init and not t.busy)
 end
 
 -- Only a matching rejection can retry the payload and change the salt.

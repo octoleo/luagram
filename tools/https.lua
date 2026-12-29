@@ -11,7 +11,7 @@ local function check(url)
     local ok, reason
     host.post(url, request, function(data, err)
         if not data then
-            reason = err
+            reason = err or "io_error"
             return
         end
         if #data >= 56 and data:sub(1, 8) == string.rep("\0", 8) then
@@ -31,5 +31,4 @@ if not dc:match("^[1-5]$") then
     os.exit(2)
 end
 local url = mtproto.endpoint(tonumber(dc))
-if arg[2] == "compare" then check((url:gsub("apiw1$", "api"))) end
 if not check(url) then os.exit(1) end

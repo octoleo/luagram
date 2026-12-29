@@ -60,6 +60,7 @@ function transport:call(body, callback)
     if q._ == "invokeWithLayer" then q = q.query.query end
     callback(tl.encode(respond(q), q))
 end
+local mtproto = require("luagram.mtproto")
 package.loaded["luagram.linux"] = { new = function() return adapter end }
 package.loaded["luagram.mtproto"] = { new = function() return transport end }
 for _, mode in ipairs({ "check", "portable", "saved", "media", "logout" }) do
@@ -75,3 +76,41 @@ for _, mode in ipairs({ "check", "portable", "saved", "media", "logout" }) do
     assert(writes == ({ check = 0, portable = 0, saved = 2, media = 1, logout = 0 })[mode])
 end
 print("Live runner offline checks passed")
+
+-- The public diagnostic never reads a session. A 200 with the wrong reply
+-- or a stale nonce is a failure, just like a transport rejection.
+local function network(scenario, expected)
+    local calls, log, status = 0, "", 0
+    local host = { random = adapter.random, now = function() return 1700000000 end }
+    function host.post(url, body, done)
+        calls = calls + 1
+        assert(url == "https://vesta.web.telegram.org/apiw1")
+        assert(#body == 40 and body:sub(1,8) == ("\0"):rep(8))
+        local low, high, size, tag, nonce = string.unpack("<I4I4I4I4c16", body, 9)
+        assert(low % 4 == 0 and high == host.now() and size == 20 and tag == 0xbe7e8ef1)
+        if scenario == "http_403" then return done(nil, scenario) end
+        if scenario == "short" then return done("short") end
+        if scenario == "stale" then nonce = ("s"):rep(16) end
+        local header = string.pack("<I4I4", 36, scenario == "wrong" and 0 or 0x05162463)
+        done(("\0"):rep(16) .. header .. nonce .. ("x"):rep(16))
+    end
+    local env = setmetatable({
+        arg = { "4" },
+        require = function(name)
+            if name == "luagram.linux" then return { new = function() return host end } end
+            if name == "luagram.mtproto" then return mtproto end
+            return require(name)
+        end,
+        print = function(value) log = value end,
+        os = { exit = function(code) status = code end },
+    }, { __index = _G })
+    assert(loadfile("tools/https.lua", "t", env))()
+    assert(calls == 1 and status == (scenario == "ok" and 0 or 1))
+    assert(log:find(expected, 1, true))
+end
+network("ok", "PASS")
+network("http_403", "http_403")
+network("short", "invalid_response")
+network("stale", "invalid_response")
+network("wrong", "invalid_response")
+print("Telegram HTTPS diagnostic offline checks passed")
