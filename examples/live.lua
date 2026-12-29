@@ -26,7 +26,7 @@ local function run()
         print("PASS  Offline Docker session restore and encrypted requests")
         return
     end
-    if mode == "portable" then host.ige = nil end
+    if mode == "portable" or mode == "lifecycle" then host.ige = nil end
     local c = client.new(host, account, { device = "LuaGram Linux test" })
     -- The Linux adapter completes synchronously. Never print a server payload.
     local function call(target, method, ...)
@@ -44,7 +44,7 @@ local function run()
             elseif reason == "invalid_endpoint" then
                 io.stderr:write("Run make native to rebuild the Linux adapter after updating LuaGram.\n")
             end
-            os.exit(1)
+            error("request_failed", 0)
         end
         return result
     end
@@ -53,7 +53,7 @@ local function run()
         print("Session revoked. Remove the local encrypted test file.")
         return
     end
-    assert(mode == "check" or mode == "portable" or mode == "saved" or mode == "media")
+    assert(mode == "check" or mode == "portable" or mode == "saved" or mode == "media" or mode == "lifecycle")
     local identity = call(c, "request", { _ = "users.getUsers", id = { { _ = "inputUserSelf" } } })
     assert(#identity == 1 and identity[1].self and not identity[1].bot and not identity[1].deleted)
     local sync = c:sync()
@@ -65,6 +65,10 @@ local function run()
     call(sync, "account", state)
     print("PASS  Direct session, identity, dialogs, Saved Messages and update difference")
     if mode == "check" or mode == "portable" then return end
+    if mode == "lifecycle" then
+        return require("examples.saved_messages")(c, call, identity[1].id, print,
+            function(line) io.stderr:write(line, "\n") end)
+    end
     local sample = "LuaGram " .. mode .. " check " .. c:new_id()
     local media = c:media()
     local options = {}

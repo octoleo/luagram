@@ -6,8 +6,8 @@ This independent project uses the [Telegram API](https://core.telegram.org/api).
 It is not affiliated with Telegram.
 
 **Development preview.** The offline tests exercise the wire protocol, the
-API schema and the native bindings. Real account interoperability and reader
-hardware remain to be tested. Use a dedicated test account.
+API schema and the native bindings. Live tests use a dedicated Telegram
+account. Reader hardware still needs separate testing.
 
 ## Choose a client
 
@@ -58,8 +58,10 @@ account. Run `tools/live check` to verify direct access. Maintainers can run
 `tools/live github` to provision three Actions secrets and enable the
 [Docker workflow](.github/workflows/telegram.yml). Each trusted PR update
 and push to `main` then restores the same login in two fresh containers and
-checks identity, dialogs, history and synchronization. The workflow never
-sends a message. Use a separate authorization for local write tests.
+checks identity, dialogs, history and synchronization. The second container
+also sends a text, a reply and a document to **Saved Messages**, verifies an
+edit and a byte-for-byte download, then deletes the three test messages and
+checks that they are gone. Use a separate authorization for local tests.
 
 ## Use the portable library
 

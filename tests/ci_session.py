@@ -21,6 +21,13 @@ API_ID = "321"
 API_HASH = "12" * 16
 SESSION = struct.pack("<4siBB", b"LG01", int(API_ID), 2, 0) + os.urandom(256)
 SUCCESS = b"PASS  Direct session, identity, dialogs, Saved Messages and update difference\n"
+SAVED = (
+    b"PASS  Saved Messages send and readback\n"
+    b"PASS  Saved Messages reply and parent\n"
+    b"PASS  Saved Messages edit and readback\n"
+    b"PASS  Saved Messages upload and byte-for-byte download\n"
+    b"PASS  Saved Messages deletion and verified cleanup\n"
+)
 
 
 def settings():
@@ -128,6 +135,53 @@ class PortableTest(TestCase):
             ci.verify()
         self.assertEqual(calls, ["check", "portable"])
         self.assertNotIn(values["LUAGRAM_SESSION_B64"], log.getvalue())
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    @mock.patch.object(ci, "run_container")
+    def test_saved_messages_only_after_successful_read(self, run):
+        os.environ.update(settings())
+        run.return_value = subprocess.CompletedProcess([], 0, b"", b"")
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+            ci.verify(saved_messages=True)
+        run.assert_called_once_with("check", SESSION)
+
+        os.environ.update(settings())
+        run.reset_mock()
+        run.side_effect = [subprocess.CompletedProcess([], 0, SUCCESS, b""),
+                           subprocess.CompletedProcess([], 0, SUCCESS + SAVED, b"")]
+        with redirect_stdout(io.StringIO()) as output:
+            ci.verify(saved_messages=True)
+        self.assertEqual(run.call_args_list, [mock.call("check", SESSION), mock.call("lifecycle", SESSION)])
+        self.assertEqual(output.getvalue().count("PASS  Restored session"), 2)
+        self.assertIn(SAVED.decode("ascii"), output.getvalue())
+
+    def test_saved_messages_requires_complete_ordered_output_and_clean_exit(self):
+        complete = SUCCESS + SAVED
+        stages = SAVED.splitlines(keepends=True)
+        for reported in [SUCCESS, SAVED, complete + stages[0], complete + b"::error::private_data",
+                         SUCCESS + b"".join(reversed(stages)),
+                         *(complete.replace(stage, b"") for stage in stages)]:
+            with redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as failure:
+                ci.check_result("lifecycle", subprocess.CompletedProcess([], 0, reported, b""))
+            self.assertNotIn("private_data", output.getvalue() + str(failure.exception))
+        for status, stderr in ((1, b""), (0, b"FAIL  Saved Messages cleanup\n")):
+            with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+                ci.check_result("lifecycle", subprocess.CompletedProcess([], status, complete, stderr))
+
+    def test_failed_saved_operation_reports_only_verified_stages_and_known_errors(self):
+        progress = SUCCESS + SAVED.splitlines(keepends=True)[0]
+        stderr = (b"FAIL  Saved Messages reply\nFAIL  Saved Messages cleanup\n"
+                  b"FAIL  Saved Messages edit private_data\n"
+                  b"::error::private_data REPLY_MESSAGE_ID_INVALID\n")
+        result = subprocess.CompletedProcess([], 1, progress + b"private_data", stderr)
+        with redirect_stdout(io.StringIO()) as output, self.assertRaises(SystemExit) as failure:
+            ci.check_result("lifecycle", result)
+        log = output.getvalue() + str(failure.exception)
+        for line in ("PASS  Saved Messages send and readback", "FAIL  Saved Messages reply",
+                     "FAIL  Saved Messages cleanup", "REPLY_MESSAGE_ID_INVALID"):
+            self.assertIn(line, log)
+        for value in ("private_data", "::error::", "PASS  Saved Messages reply", "FAIL  Saved Messages edit"):
+            self.assertNotIn(value, log)
 
 
 if __name__ == "__main__":

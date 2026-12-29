@@ -61,9 +61,11 @@ also rebuilds the schema, imports the portable rock outside the checkout,
 loads a checksum-pinned TDLib for a version and shutdown test, and exercises
 GnuPG and the login helper with throwaway data. The Docker workflow exercises
 the session handoff with a synthetic login and no container network access.
-Contributors need no credentials. Maintainers can enable [read-only live
-checks](docs/live.md) for trusted changes with a dedicated CI login stored
-in Actions secrets. Keep real credentials out of all fixtures and builds.
+Contributors need no credentials. Maintainers can enable [live checks](docs/live.md)
+for trusted changes with a dedicated CI login stored in Actions secrets.
+The second container writes only to Saved Messages. Keep edits and deletions
+limited to messages created by the current run. Test cleanup after failures
+and preserve unrelated messages. Keep credentials out of fixtures and builds.
 
 To run the Docker checks locally with Docker and `python3-cryptography` installed,
 run these commands from the checkout.
@@ -82,7 +84,7 @@ QR tokens, real message bodies or identifying test data in issues or fixtures.
 ### Release qualification
 
 For a change to the transport, verify restart, account differences, Saved
-Messages readback and media integrity using the live guide. For reader
+Messages writes, media integrity and cleanup using the live guide. For reader
 changes, also verify physical wake, network loss, recovery, power use,
 the opt-out path and memory peaks on each supported model. Record only
 sanitized outcomes and the exact tested commit. A green offline suite
