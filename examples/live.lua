@@ -10,7 +10,7 @@ local function run()
         assert(account.api_id == 1 and account.dc == 2)
         account.test = true
         local function offline(url, body, done)
-            assert(url == "https://venus.web.telegram.org/api_test" and #body > 24)
+            assert(url == "https://venus.web.telegram.org/apiw_test1" and #body > 24)
             done(nil, "offline")
         end
         host.post = offline

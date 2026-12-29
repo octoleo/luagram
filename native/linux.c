@@ -160,7 +160,8 @@ static size_t receive(char *data, size_t size, size_t n, void *user) {
 
 static int approved(const char *url, size_t n) {
     static const char *const allowed[] = {
-#define DC(s) "https://" s ".web.telegram.org/api", "https://" s ".web.telegram.org/api_test"
+#define DC(s) "https://" s ".web.telegram.org/apiw1", "https://" s ".web.telegram.org/apiw_test1", \
+              "https://" s ".web.telegram.org/api", "https://" s ".web.telegram.org/api_test"
         DC("pluto"), DC("venus"), DC("aurora"), DC("vesta"), DC("flora")
 #undef DC
     };

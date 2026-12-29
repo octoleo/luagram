@@ -369,9 +369,15 @@ function Transport:poll(callback)
     return post(self, {callback=callback, retries=0, polls=0}, true)
 end
 
+-- Match Telegram's WebEndpoint::telegram. The trailing 1 comes after _test.
+local function endpoint(dc, test)
+    local host = assert(hosts[dc], "unsupported Telegram datacenter")
+    assert(test == nil or type(test) == "boolean", "test must be boolean")
+    return "https://" .. host .. ".web.telegram.org/" .. (test and "apiw_test1" or "apiw1")
+end
+
 local function new(io, session)
-    local host = assert(hosts[session.dc], "unsupported Telegram datacenter")
-    assert(session.test == nil or type(session.test) == "boolean", "test must be boolean")
+    local url = endpoint(session.dc, session.test)
     local auth = fixed(session.auth_key, 256)
     local kid = fixed(io.sha1(auth),20):sub(13)
     assert(kid ~= zero, "invalid key identifier")
@@ -379,8 +385,8 @@ local function new(io, session)
         io=io, auth=auth, key_id=kid, id=fixed(io.random(8),8),
         salt=fixed(session.salt or zero,8), offset=0, seq=0, second=0,
         recent={}, seen={}, acks={}, pongs={}, busy=false,
-        url="https://" .. host .. ".web.telegram.org/api" .. (session.test and "_test" or ""),
+        url=url,
     }, Transport)
 end
 
-return { new = new }
+return { new = new, endpoint = endpoint }
