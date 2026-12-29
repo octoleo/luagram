@@ -34,6 +34,7 @@ SAVED_STAGES = ("send", "reply", "edit", "upload", "download", "ownership",
                 "delete", "verification", "history", "cleanup")
 SAVED_NOTICES = (
     b"INFO  Saved Messages earlier test marker visible",
+    b"INFO  Saved Messages rechecking a still-visible ID",
     b"INFO  Saved Messages empty placeholder with zero ID",
     b"INFO  Saved Messages lookup returned invalid ID",
 )
