@@ -95,6 +95,17 @@ class PortableTest(TestCase):
             self.assertEqual(run.call_count, 1)
 
     @mock.patch.dict(os.environ, {}, clear=True)
+    @mock.patch.object(ci.subprocess, "run")
+    def test_transport_error_omits_response(self, run):
+        os.environ.update(settings())
+        run.return_value = subprocess.CompletedProcess([], 1, b"", b"request failed (http_403) private_data")
+        with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as error:
+            ci.verify()
+        self.assertIn("http_403", str(error.exception))
+        self.assertNotIn("private_data", str(error.exception))
+        self.assertEqual(run.call_count, 1)
+
+    @mock.patch.dict(os.environ, {}, clear=True)
     def test_independent_sequential_containers(self):
         values = settings()
         os.environ.update(values)

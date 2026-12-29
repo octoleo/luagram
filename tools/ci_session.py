@@ -131,6 +131,7 @@ def verify():
         if result.returncode:
             for reason in (b"AUTH_KEY_DUPLICATED", b"AUTH_KEY_UNREGISTERED", b"SESSION_REVOKED",
                            b"SESSION_EXPIRED", b"FLOOD_WAIT_", b"timeout", b"io_error",
+                           b"http_403", b"http_404", b"http_429", b"invalid_endpoint",
                            b"invalid_mtproto_packet", b"invalid_tl_reply", b"rpc_result_timeout"):
                 if reason in result.stderr:
                     sys.exit("Live Telegram check failed (" + reason.decode("ascii") + "). See docs/live.md.")

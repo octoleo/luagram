@@ -138,6 +138,33 @@ the file on a different DC.
 
 ## Troubleshooting
 
+### HTTP 403 after a successful login
+
+Keep the encrypted session. The GnuPG messages about AES256 and a passphrase
+are normal. An HTTP status means LuaGram got past decryption and attempted
+an HTTPS request. A failed logout does not confirm revocation.
+
+For an older checkout using the `/api` route, update the branch and rebuild
+the Linux adapter, which also checks the URL. From the checkout, with the
+same `LUAGRAM_SESSION` as at login and before transferring it to CI, run
+
+```bash
+git pull --ff-only &&
+make check &&
+tools/live check &&
+tools/live check
+```
+
+If HTTPS still fails, run the `tools/live network` command printed by the
+client. It accepts a DC number from 1 to 5 and defaults to DC 2. It only
+checks a public MTProto request and the response's matching random nonce.
+It never reads the GPG file, creates a session or requests a code. A passing
+network check establishes endpoint reachability only. Only a successful
+`tools/live check` verifies the account. Do not repeat login or logout to
+diagnose a network issue.
+
+### Other errors
+
 Share only the failing command name, OS, Lua version, Git commit and sanitized
 error name. A successful local check prints
 `PASS  Direct session, identity, dialogs, Saved Messages and update difference`.

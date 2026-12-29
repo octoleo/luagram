@@ -38,6 +38,12 @@ local function run()
             local reason = tostring(failure)
             if not reason:match("^[A-Za-z0-9_]+$") or #reason > 60 then reason = "request_failed" end
             io.stderr:write(method, " failed (", reason, ")\n")
+            if reason:match("^http_%d%d%d$") then
+                io.stderr:write("HTTPS transport error. Keep your session and run tools/live network ",
+                    account.dc, " to check this endpoint without logging in.\n")
+            elseif reason == "invalid_endpoint" then
+                io.stderr:write("Run make native to rebuild the Linux adapter after updating LuaGram.\n")
+            end
             os.exit(1)
         end
         return result

@@ -8,6 +8,13 @@ It does not implement Telegram Secret Chats or negotiate a new authorization key
 
 ## Host interface
 
+`require("luagram.mtproto").endpoint(dc, test)` selects a fixed HTTPS URL for
+the requested data center. The paths match Telegram's
+[WebEndpoint implementation](https://github.com/TelegramMessenger/mtproto-engine/blob/21baadcd1cf22e088d8310c0d86767efb5abff77/crates/mtproto-engine/src/types.rs#L257).
+Use `/apiw1` in production and `/apiw_test1` on the test network. A generic
+`/api` request can receive HTTP 403 before any account is involved.
+A rejected HTTPS request never triggers a replay against another route.
+
 Construct the transport with `require("luagram.mtproto").new(io, session)`.
 The session fields are `dc` (an integer from 1 to 5), `auth_key` (256 raw bytes),
 optional `salt` (8 raw bytes) and an optional boolean `test` flag. A missing salt

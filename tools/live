@@ -11,6 +11,10 @@ fi
 if [[ -t 0 ]]; then GPG_TTY=$(tty); export GPG_TTY; fi
 case "${1:-}" in
     network)
+        if [[ ! -f luagram/linux_native.so ]]; then
+            echo "Run make native before checking the Telegram endpoint." >&2
+            exit 2
+        fi
         unset TELEGRAM_API_ID TELEGRAM_API_HASH LUAGRAM_SESSION_B64
         exec lua5.4 -E tools/https.lua "${2:-2}"
         ;;

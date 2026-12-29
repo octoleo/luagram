@@ -51,10 +51,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y liblua5.4-dev lua5.4 libcurl4-openssl-dev libssl-dev zlib1g-dev lua-cjson luarocks
           make test-native
-      - name: Compare public Telegram HTTPS routes without an account
+      - name: Check Telegram HTTPS without a login (informational)
         if: github.repository == 'octoleo/luagram' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
-        run: lua5.4 -E tools/https.lua 2 compare
+        run: tools/live network
       - name: Install and import the portable LuaRock outside the checkout
         run: |
           luarocks --lua-version=5.4 make --tree="$RUNNER_TEMP/rocks" luagram-scm-1.rockspec
