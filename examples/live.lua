@@ -61,11 +61,19 @@ local function run()
     assert(state.pts and state.unread_count)
     call(c, "dialogs", { limit = 3 })
     local self = { kind = "user", self = true }
-    call(c, "history", self, { limit = 3 })
+    local recent = call(c, "history", self, { limit = mode == "lifecycle" and 10 or 3 })
     call(sync, "account", state)
     print("PASS  Direct session, identity, dialogs, Saved Messages and update difference")
     if mode == "check" or mode == "portable" then return end
     if mode == "lifecycle" then
+        -- Warn about possible leftovers, without logging or adopting their IDs.
+        for _, item in ipairs(recent.items) do
+            local token = item.text:match("^LuaGram CI (%x+) %a+$")
+            if token and #token == 32 then
+                print("INFO  Saved Messages earlier test marker visible")
+                break
+            end
+        end
         return require("examples.saved_messages")(c, call, identity[1].id, print,
             function(line) io.stderr:write(line, "\n") end)
     end

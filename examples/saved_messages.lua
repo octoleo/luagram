@@ -35,7 +35,7 @@ local function run(client, call, user_id, report, fail)
 
     -- The non-channel delete RPC takes only numeric IDs. Recheck both peer
     -- and content on Telegram before each destructive action, even on error.
-    local function read(record, deleted)
+    local function read(record)
         if not record.id then record.id = locate(record) end
         local id = record.id
         assert(math.type(id) == "integer" and id > 0)
@@ -43,10 +43,6 @@ local function run(client, call, user_id, report, fail)
             _ = "messages.getMessages", id = { { _ = "inputMessageID", id = id } },
         })
         local raw = result.messages[1]
-        if deleted then
-            assert(#result.messages == 0 or (#result.messages == 1 and raw._ == "messageEmpty" and raw.id == id))
-            return
-        end
         assert(#result.messages == 1 and raw._ == "message" and raw.id == id)
         assert(raw.peer_id._ == "peerUser" and raw.peer_id.user_id == user_id)
         assert(not raw.fwd_from and (not raw.from_id or
@@ -111,15 +107,50 @@ local function run(client, call, user_id, report, fail)
     if not ok then fail("FAIL  Saved Messages " .. stage) end
 
     -- One failed lookup must not prevent cleanup of the other known items.
+    local phase
+    local function confirm_removal(id)
+        -- Some servers return a placeholder with no usable ID. An error
+        -- alone is never evidence of deletion. Query the precise one-ID
+        -- window in Saved Messages as an independent check in that case.
+        local result, failure
+        client:request({ _ = "messages.getMessages", id = { { _ = "inputMessageID", id = id } } },
+            function(value, err) result, failure = value, err end)
+        if result then
+            if #result.messages == 0 then return end
+            local raw = result.messages[1]
+            assert(#result.messages == 1 and raw._ == "messageEmpty")
+            if raw.id == id then return end
+            assert(raw.id == 0)
+            report("INFO  Saved Messages empty placeholder with zero ID")
+        else
+            assert(failure == "MSG_ID_INVALID" or failure == "MESSAGE_ID_INVALID")
+            report("INFO  Saved Messages lookup returned invalid ID")
+        end
+        phase = "history"
+        assert(id < 0x7fffffff)
+        local window = call(client, "request", {
+            _ = "messages.getHistory", peer = { _ = "inputPeerSelf" },
+            offset_id = id + 1, offset_date = 0, add_offset = 0, limit = 1,
+            min_id = id - 1, max_id = id + 1, hash = tl.long("0"),
+        })
+        assert(#window.messages == 0)
+    end
+
     local function remove(record)
+        phase = "ownership"
         local item = read(record)
+        phase = "delete"
         local result = call(actions, "delete", item, "self")
         assert(result._ == "messages.affectedMessages")
-        read(record, true)
+        phase = "verification"
+        confirm_removal(item.id)
     end
     local clean = true
     for i = #pending, 1, -1 do
-        if not pcall(remove, pending[i]) then clean = false end
+        if not pcall(remove, pending[i]) then
+            fail("FAIL  Saved Messages " .. phase)
+            clean = false
+        end
     end
     if not clean then fail("FAIL  Saved Messages cleanup") end
     assert(ok and clean)
