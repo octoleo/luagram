@@ -178,7 +178,7 @@ function Client.new(io, session, options)
     return setmetatable({
         transport = transport, api_id = session.api_id, dc = session.dc, test = session.test or false,
         io = io, device = options.device or "LuaGram", system = options.system or _VERSION,
-        version = options.version or "0.1.0-dev", lang = options.lang or "en",
+        version = options.version or "0.1.0", lang = options.lang or "en",
     }, Client)
 end
 

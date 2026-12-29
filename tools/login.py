@@ -33,7 +33,7 @@ async def provision(app_id, app_hash):
         raise ValueError("invalid phone number")
     session = MemorySession()
     client = TelegramClient(session, app_id, app_hash, device_model="LuaGram Linux test",
-                            app_version="0.1.0-dev", receive_updates=False,
+                            app_version="0.1.0", receive_updates=False,
                             request_retries=1, flood_sleep_threshold=0)
     try:
         await client.connect()

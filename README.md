@@ -5,9 +5,11 @@ send a reply, synchronize changes or transfer a file without running a relay.
 This independent project uses the [Telegram API](https://core.telegram.org/api).
 It is not affiliated with Telegram.
 
-**Development preview.** The offline tests exercise the wire protocol, the
-API schema and the native bindings. Live tests use one or two dedicated
-Telegram accounts. Reader hardware still needs separate testing.
+**[LuaGram 0.1.0](https://github.com/octoleo/luagram/releases/tag/v0.1.0)**
+is the first release. The offline tests exercise the wire protocol, the API
+schema and the native bindings. Live tests cover Saved Messages and private
+chats between two dedicated accounts. Reader hardware still needs separate
+testing.
 
 ## Choose a client
 
@@ -41,15 +43,17 @@ print("Telegram layer", tl.layer, tl.decode(bytes)._, #bytes)'
 
 The package name is **luagram**. The default LuaRocks index lists
 [another project](https://luarocks.org/modules/hereadvertise/luagram)
-under the same name. Install from this checkout or use the
+under the same name. Install the release directly or follow the
 [publisher-specific instructions](docs/packaging.md#install-from-luarocks).
 
 ```bash
-luarocks --lua-version=5.4 make --local luagram-scm-1.rockspec
+luarocks --lua-version=5.4 install --local https://github.com/octoleo/luagram/releases/download/v0.1.0/luagram-0.1.0-1.all.rock
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```
 
+To install the current checkout, run
+`luarocks --lua-version=5.4 make --local luagram-scm-1.rockspec`.
 The [packaging guide](docs/packaging.md) covers ready-to-install LuaRocks
 and Debian artifacts, GitHub releases and the VDM APT repository. All use
 `require("luagram")`. The native adapters are separate builds.
