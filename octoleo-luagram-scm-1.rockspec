@@ -1,7 +1,8 @@
 rockspec_format = "3.0"
-package = "luagram"
+package = "octoleo-luagram"
 version = "scm-1"
 source = {
+    dir = "luagram",
     url = "git+https://github.com/octoleo/luagram.git",
 }
 description = {

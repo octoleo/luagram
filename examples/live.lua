@@ -3,6 +3,19 @@ local client = require("luagram.client")
 local session = require("luagram.session")
 local mode = arg[1]
 local function run()
+    if mode == "pair" then
+        local function failure(stage, reason)
+            io.stderr:write("FAIL  Pair ", stage, "\n")
+            if type(reason) == "string" and #reason < 64 and reason:match("^[A-Za-z_][A-Za-z0-9_]*$") then
+                io.stderr:write(reason, "\n")
+            end
+        end
+        local pair = require("examples.pair")
+        local ok = pair.run(io.read(551), os.getenv("LUAGRAM_TEST_GROUP_ID"),
+            os.getenv("LUAGRAM_TEST_CHANNEL_ID"), print, failure)
+        if not ok then os.exit(1) end
+        return
+    end
     local account = assert(session.decode(io.read(275)))
     assert(not account.test, "unexpected test DC")
     local host = require("luagram.linux").new()

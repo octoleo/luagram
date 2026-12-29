@@ -57,7 +57,7 @@ jobs:
         run: tools/live network
       - name: Install and import the portable LuaRock outside the checkout
         run: |
-          luarocks --lua-version=5.4 make --tree="$RUNNER_TEMP/rocks" luagram-scm-1.rockspec
+          luarocks --lua-version=5.4 make --tree="$RUNNER_TEMP/rocks" octoleo-luagram-scm-1.rockspec
           cd "$RUNNER_TEMP"
           export LUA_PATH="$RUNNER_TEMP/rocks/share/lua/5.4/?.lua"
           lua5.4 -e 'assert(require("luagram").new and require("luagram.tl").layer)'

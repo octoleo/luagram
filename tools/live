@@ -3,10 +3,20 @@ set -euo pipefail
 umask 077
 ulimit -c 0
 cd "$(dirname "$0")/.."
-session=${LUAGRAM_SESSION:-"${XDG_STATE_HOME:-$HOME/.local/state}/luagram/test.gpg"}
+state="${XDG_STATE_HOME:-$HOME/.local/state}/luagram"
+session=${LUAGRAM_SESSION:-"$state/test.gpg"}
+unset LUAGRAM_SESSION_B64 LUAGRAM_SECOND_SESSION_B64
 if [[ "$session" != /* ]]; then
     echo "LUAGRAM_SESSION must be an absolute path." >&2
     exit 2
+fi
+if [[ "${1:-}" == github-second ]]; then
+    # Require a deliberate selection. Do not silently read the local or CI
+    # default file, even via another path pointing at the same inode.
+    if [[ -z "${LUAGRAM_SESSION:-}" || "$session" -ef "$state/test.gpg" || "$session" -ef "$state/ci.gpg" ]]; then
+        echo "Set LUAGRAM_SESSION to a separate login such as $state/ci-second.gpg." >&2
+        exit 2
+    fi
 fi
 if [[ -t 0 ]]; then GPG_TTY=$(tty); export GPG_TTY; fi
 case "${1:-}" in
@@ -15,7 +25,7 @@ case "${1:-}" in
             echo "Run make native before checking the Telegram endpoint." >&2
             exit 2
         fi
-        unset TELEGRAM_API_ID TELEGRAM_API_HASH LUAGRAM_SESSION_B64
+        unset TELEGRAM_API_ID TELEGRAM_API_HASH
         exec lua5.4 -E tools/https.lua "${2:-2}"
         ;;
     login)
@@ -30,12 +40,13 @@ case "${1:-}" in
         mkdir -p -- "$(dirname "$session")"
         exec .venv/bin/python -I tools/login.py "$session"
         ;;
-    check|saved|media|lifecycle|logout|github|export)
-        if [[ "$1" == github || "$1" == export ]]; then
+    check|saved|media|lifecycle|logout|github|github-second|export)
+        if [[ "$1" == github || "$1" == github-second || "$1" == export ]]; then
             command -v /usr/bin/python3 >/dev/null
             /usr/bin/python3 -I -c "import cryptography" || { echo "Install python3-cryptography" >&2; exit 2; }
-            if [[ "$1" == github ]]; then
-                gh auth status --hostname github.com >/dev/null 2>&1 || { echo "Run gh auth login first." >&2; exit 2; }
+            if [[ "$1" != export ]]; then
+                env -u TELEGRAM_API_ID -u TELEGRAM_API_HASH gh auth status --hostname github.com >/dev/null 2>&1 ||
+                    { echo "Run gh auth login first." >&2; exit 2; }
             fi
         elif [[ ! -f luagram/linux_native.so ]]; then
             echo "Run tools/setup-live before starting the Linux client." >&2
@@ -65,7 +76,7 @@ try:
                                stdin=stream, stdout=subprocess.PIPE, check=True, env=environment).stdout
 except (OSError, subprocess.CalledProcessError):
     sys.exit("Private session unavailable. Verify login, file permissions and GPG passphrase.")
-if command in ("github", "export"):
+if command in ("github", "github-second", "export"):
     args = ["/usr/bin/python3", "-I", "tools/ci_session.py", command, path + ".ci.b64"]
 else:
     args = ["lua5.4", "-E", "examples/live.lua", command]
@@ -73,7 +84,7 @@ sys.exit(subprocess.run(args, input=plain).returncode)
 PY
         ;;
     *)
-        echo "Usage: tools/live network|login|github|export|check|saved|media|lifecycle|logout" >&2
+        echo "Usage: tools/live network|login|github|github-second|export|check|saved|media|lifecycle|logout" >&2
         echo "check reads only. saved and media write only to your Saved Messages. lifecycle verifies and removes its own test items. logout revokes this session." >&2
         exit 2
         ;;

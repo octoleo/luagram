@@ -6,8 +6,8 @@ This independent project uses the [Telegram API](https://core.telegram.org/api).
 It is not affiliated with Telegram.
 
 **Development preview.** The offline tests exercise the wire protocol, the
-API schema and the native bindings. Live tests use a dedicated Telegram
-account. Reader hardware still needs separate testing.
+API schema and the native bindings. Live tests use one or two dedicated
+Telegram accounts. Reader hardware still needs separate testing.
 
 ## Choose a client
 
@@ -37,10 +37,20 @@ local bytes = tl.encode({ _ = "updates.getState" })
 print("Telegram layer", tl.layer, tl.decode(bytes)._, #bytes)'
 ```
 
-To install just the portable modules from the checkout with LuaRocks, run
-`luarocks --lua-version=5.4 make --local luagram-scm-1.rockspec`. This
-source build does not require a published rock. The Linux adapters below
-are separate builds run from the checkout.
+## Install the portable library
+
+Use the **octoleo-luagram** package. The shorter name on LuaRocks belongs
+to a different project. To install directly from this checkout, run
+
+```bash
+luarocks --lua-version=5.4 make --local octoleo-luagram-scm-1.rockspec
+eval "$(luarocks --lua-version=5.4 path)"
+lua5.4 -e 'assert(require("luagram").new)'
+```
+
+The [packaging guide](docs/packaging.md) covers ready-to-install LuaRocks
+and Debian artifacts, GitHub releases and the VDM APT repository. All use
+`require("luagram")`. The native adapters are separate builds.
 
 For the Linux adapters on Ubuntu, install the build dependencies and run
 the native tests too.
@@ -62,6 +72,11 @@ checks identity, dialogs, history and synchronization. The second container
 also sends a text, a reply and a document to **Saved Messages**, verifies an
 edit and a byte-for-byte download, then deletes the three test messages and
 checks that they are gone. Use a separate authorization for local tests.
+
+The optional [two-account tests](docs/two-accounts.md) exercise delivery,
+read receipts, replies, edits, reactions, file transfer and removal on
+both sides of a dedicated private chat. Private supergroup and broadcast
+channel membership checks are read-only.
 
 ## Use the portable library
 

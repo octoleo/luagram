@@ -1,8 +1,10 @@
 # Sign in once and test LuaGram in GitHub Actions
 
-Use a dedicated Telegram test account with no private chats or administrative
-privileges. Live runs connect to Telegram's **production network** and
-create, edit and delete test messages in the account's **Saved Messages**.
+Use a dedicated Telegram test account with no personal chats or unrelated
+administrative privileges. Live runs connect to Telegram's **production
+network** and create, edit and delete test messages in **Saved Messages**.
+The optional [two-account checks](two-accounts.md) also use a private
+conversation between dedicated test users.
 Sign in on your own machine, outside GitHub. Telegram needs a network
 connection for that first sign-in. You can export an existing login offline.
 
@@ -99,7 +101,7 @@ gh workflow run telegram.yml --ref main --repo octoleo/luagram
 - With `LUAGRAM_LIVE=true`, pushes to `main` and trusted same-repository
   human PRs targeting `main` also run the live job. Forks and bot PRs stay
   offline. A manual run on `main` requests the live check explicitly.
-- Look for **Restore Telegram in two fresh containers**. A skipped job means
+- Look for **Restore Telegram and verify live messaging**. A skipped job means
   the account was never checked. An enabled job fails on missing or inconsistent
   secrets. Live jobs queue to avoid concurrent use of the same authorization.
 
@@ -111,6 +113,10 @@ Both verify the current user, update state, dialogs, Saved Messages history
 and an account difference. Look for two session restoration PASS lines.
 Telegram may display the account as online. Logs omit message contents,
 account IDs and raw server responses.
+
+With `LUAGRAM_TWO_ACCOUNT=true`, a third container runs the
+[two-account checks](two-accounts.md) after Saved Messages. The step stays
+skipped until you opt in and requires its own successful result.
 
 This verifies session reuse after process restarts. A reader's secure storage,
 initial authorization, Wi-Fi wake and power budget still need device tests.
@@ -230,6 +236,7 @@ file and run `tools/live logout`. Deleting the file alone leaves the device
 registered. After confirming revocation, remove the obsolete local file.
 For rotation, repeat the one-time login and upload. To retire the integration,
 remove its three Actions secrets after confirming no other workflows use them.
+If you enabled two-account testing, also [revoke the second login](two-accounts.md#troubleshooting-and-shutdown).
 
 See [Telegram authorization](https://core.telegram.org/api/auth),
 [Telethon sessions](https://docs.telethon.dev/en/stable/concepts/sessions.html),
