@@ -2,13 +2,14 @@
 local M = {}
 
 local dc = { pluto = true, venus = true, aurora = true, vesta = true, flora = true }
-local paths = { api = true, apiw = true, api_test = true, apiw_test = true }
+local paths = { api = true, apiw = true, api_test = true, apiw_test = true,
+                apiw1 = true, apiw_test1 = true }
 
 -- Only accept Telegram's HTTPS MTProto endpoints. No credentials, query
 -- strings, proxies, alternative ports or redirects belong in this transport.
 local function endpoint(url)
     if type(url) ~= "string" then return false end
-    local name, port, path = url:match("^https://([a-z1%-]+)%.web%.telegram%.org([:0-9]*)/([a-z_]+)$")
+    local name, port, path = url:match("^https://([a-z1%-]+)%.web%.telegram%.org([:0-9]*)/([a-z_1]+)$")
     if port ~= "" and port ~= ":443" then return false end
     return dc[(name:gsub("%-1$", ""))] and paths[path]
 end

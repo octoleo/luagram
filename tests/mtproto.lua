@@ -45,7 +45,7 @@ local function known_vector(provider)
         sha256=provider and provider.sha256 or function(s) return assert(digests[s]) end,
         ige=provider and provider.ige,
         post=function(url, data, done)
-            assert(url == "https://venus.web.telegram.org/api")
+            assert(url == "https://venus.web.telegram.org/apiw1")
             assert(data == request)
             checked = true
             done(response)
@@ -122,7 +122,7 @@ local function peer()
         end,
         sha256=digest, sha1=function() return sha1 end,
         post=function(url, data, finish)
-            assert(url == "https://flora.web.telegram.org/api_test")
+            assert(url == "https://flora.web.telegram.org/apiw_test1")
             events.sent[#events.sent+1] = data
             events.deliver = finish
         end,

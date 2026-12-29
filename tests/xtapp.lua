@@ -1,6 +1,6 @@
 local xtapp = require("luagram.xtapp")
 local standby = require("luagram.standby")
-local url = "https://aurora.web.telegram.org/api"
+local url = "https://aurora.web.telegram.org/apiw1"
 
 -- A new context and new host objects on every wake, just as after deep sleep.
 local function host(state, seconds)
@@ -73,12 +73,15 @@ for _, bad in ipairs({
     "http://aurora.web.telegram.org/api", "https://aurora.web.telegram.org.example.org/api",
     url .. "?token=invalid", "https://pluto.web.telegram.org:8443/api", "https://invalid.web.telegram.org/api",
     "https://user@pluto.web.telegram.org/api", "https://venus.web.telegram.org/apis",
+    url .. "1", url .. "_test", url .. "/",
 }) do check_post(bad, "x", nil, "invalid_endpoint") end
 check_post(url, string.rep("x", 65537), nil, "invalid_body")
 check_post(url, "\0\255", { ok = true, status = 200, body = "a\0b", bytes = 3 })
 assert(ctx.request.timeout_ms == 18000)
 ctx.lock = nil
 check_post("https://venus-1.web.telegram.org:443/api_test", "x", { ok = true, status = 200, body = "y" })
+check_post("https://venus.web.telegram.org/apiw_test1", "x", { ok = true, status = 200, body = "y" })
+check_post(url, "x", { ok = true, status = 403, body = "denied" }, "http_403")
 assert(ctx.request.timeout_ms == 30000)
 check_post(url, "x", { ok = true, status = 302, body = "" }, "http_302")
 check_post(url, "x", { ok = true, status = 200, body = "x", bytes = 2 }, "invalid_response")

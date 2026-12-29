@@ -50,16 +50,16 @@ local function denied(url, body, err)
     end)
     assert(count == 1)
 end
-local base = "https://venus.web.telegram.org/api"
+local base = "https://venus.web.telegram.org/apiw1"
 for _, bad in ipairs({
     "", "http://venus.web.telegram.org/api", base .. "\0tail", base .. "?x",
     "https://venus.web.telegram.org.example.com/api", "https://venus.web.telegram.org@evil.invalid/api",
-    "https://127.0.0.1/api", base .. "/", "file:///etc/hosts",
+    "https://127.0.0.1/api", base .. "/", base .. "1", base .. "_test", "file:///etc/hosts",
 }) do
     denied(bad, text, "invalid_endpoint")
 end
 for _, name in ipairs({"pluto","venus","aurora","vesta","flora"}) do
-    for _, path in ipairs({"api", "api_test"}) do
+    for _, path in ipairs({"apiw1", "apiw_test1", "api", "api_test"}) do
         local url = "https://" .. name .. ".web.telegram.org/" .. path
         denied(url, "", "invalid_body")
         denied(url, ("x"):rep(65537), "invalid_body")
