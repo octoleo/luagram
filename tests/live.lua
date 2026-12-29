@@ -28,11 +28,21 @@ local function respond(q)
         return { _ = "messages.dialogs", dialogs = {}, messages = {}, users = {}, chats = {} }
     elseif q._ == "messages.getHistory" then
         assert(q.peer._ == "inputPeerSelf")
+        if q.max_id > 0 then
+            local key = q.max_id - 1
+            assert(q.min_id == key - 1 and q.offset_id == key + 1 and q.limit == 1)
+            if scenario == "still_visible" then return page({message(key, "still present")}) end
+            assert(list[key]._ == "messageEmpty")
+            return page({})
+        end
         return page(list)
     elseif q._ == "messages.getMessages" then
         assert(#q.id == 1 and q.id[1]._ == "inputMessageID")
         local item = assert(list[q.id[1].id])
         if item._ == "messageEmpty" and scenario == "absent" then return page({}) end
+        if item._ == "messageEmpty" and (scenario == "zero" or scenario == "still_visible") then
+            return page({{ _ = "messageEmpty", id = 0 }})
+        end
         return page({item})
     elseif q._ == "messages.editMessage" then
         assert(q.id == 2 and q.peer._ == "inputPeerSelf" and q.message:match(" edited$"))
@@ -98,6 +108,9 @@ function transport:call(body, callback)
     if scenario == "lost_send" and q._ == "messages.sendMessage" then
         return callback(nil, "timeout")
     end
+    if scenario == "invalid_id" and q._ == "messages.getMessages" and result.messages[1]._ == "messageEmpty" then
+        return callback(nil, "MSG_ID_INVALID", 400)
+    end
     callback(tl.encode(result, q))
 end
 local mtproto = require("luagram.mtproto")
@@ -135,6 +148,11 @@ for _, scenario_name in ipairs({ "success", "absent", "no_receipt" }) do
 end
 
 -- Timeouts, incorrect replies and concurrent edits must never broaden cleanup.
+for _, variant in ipairs({"invalid_id", "zero"}) do
+    local code, lines = run("lifecycle", variant)
+    assert(code == 0 and deletes == 3 and lines[#lines]:find("verified cleanup"))
+end
+
 local function fails(fault, stage, sends, removals)
     local status, output, errors = run("lifecycle", fault)
     assert(status == 1 and errors:find("FAIL  Saved Messages " .. stage), fault)
@@ -147,6 +165,7 @@ fails("wrong_peer", "send", 1, 0)
 fails("user_edit", "edit", 2, 1)
 assert(edits == 0 and list[2].message == "changed elsewhere")
 fails("corrupt", "download", 3, 3)
+fails("still_visible", "history", 3, 3)
 fails("no_delete", "cleanup", 3, 3)
 assert(list[2]._ == "messageEmpty" and list[3]._ == "messageEmpty" and list[4]._ == "message")
 print("Live runner offline checks passed")

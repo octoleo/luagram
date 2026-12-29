@@ -30,7 +30,13 @@ SAVED_CHECKS = (
     b"PASS  Saved Messages upload and byte-for-byte download",
     b"PASS  Saved Messages deletion and verified cleanup",
 )
-SAVED_STAGES = ("send", "reply", "edit", "upload", "download", "cleanup")
+SAVED_STAGES = ("send", "reply", "edit", "upload", "download", "ownership",
+                "delete", "verification", "history", "cleanup")
+SAVED_NOTICES = (
+    b"INFO  Saved Messages earlier test marker visible",
+    b"INFO  Saved Messages empty placeholder with zero ID",
+    b"INFO  Saved Messages lookup returned invalid ID",
+)
 ERROR_NAMES = (
     b"AUTH_KEY_DUPLICATED", b"AUTH_KEY_UNREGISTERED", b"SESSION_REVOKED", b"SESSION_EXPIRED",
     b"FLOOD_WAIT_", b"timeout", b"io_error", b"http_403", b"http_404", b"http_429",
@@ -143,6 +149,11 @@ def check_result(mode, result):
     """Report confirmed progress, never echoing raw output or server data."""
     expected = (READ_CHECK,) + (SAVED_CHECKS if mode == "lifecycle" else ())
     reported = tuple(result.stdout.splitlines())
+    if mode == "lifecycle":
+        for notice in SAVED_NOTICES:
+            if notice in reported:
+                print(notice.decode("ascii"))
+        reported = tuple(line for line in reported if line not in SAVED_NOTICES)
     for marker, actual in zip(expected, reported):
         if actual != marker:
             break
