@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 fail() { echo "LuaGram APT: $*" >&2; exit 1; }
 [[ $# == 1 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a stable release version."
-name=lua-octoleo-luagram
+name=luagram
 deb="${name}_${1}_all.deb"
 file="dist/$deb"
 [[ -f $file && ! -L $file ]] || fail "Missing tested package."

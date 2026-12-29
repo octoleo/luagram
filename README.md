@@ -39,11 +39,13 @@ print("Telegram layer", tl.layer, tl.decode(bytes)._, #bytes)'
 
 ## Install the portable library
 
-Use the **octoleo-luagram** package. The shorter name on LuaRocks belongs
-to a different project. To install directly from this checkout, run
+The package name is **luagram**. The default LuaRocks index lists
+[another project](https://luarocks.org/modules/hereadvertise/luagram)
+under the same name. Install from this checkout or use the
+[publisher-specific instructions](docs/packaging.md#install-from-luarocks).
 
 ```bash
-luarocks --lua-version=5.4 make --local octoleo-luagram-scm-1.rockspec
+luarocks --lua-version=5.4 make --local luagram-scm-1.rockspec
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```

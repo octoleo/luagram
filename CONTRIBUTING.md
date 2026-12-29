@@ -69,7 +69,7 @@ Keep edits and deletions
 limited to messages created by the current run. Test cleanup after failures
 and preserve unrelated messages. Keep credentials out of fixtures and builds.
 
-List new portable modules in the [rockspec](octoleo-luagram-scm-1.rockspec).
+List new portable modules in the [rockspec](luagram-scm-1.rockspec).
 Both [package builds](docs/packaging.md) use that list and verify the
 installed modules outside the checkout.
 

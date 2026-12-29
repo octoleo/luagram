@@ -7,7 +7,7 @@ if (( $# != 1 )); then
     echo "Usage: tests/deb.sh VERSION" >&2
     exit 2
 fi
-package=lua-octoleo-luagram
+package=luagram
 deb="dist/${package}_${1}_all.deb"
 [[ $(dpkg-deb -f "$deb" Package) == "$package" ]]
 [[ $(dpkg-deb -f "$deb" Version) == "$1" ]]
@@ -17,7 +17,7 @@ dpkg-deb -c "$deb" | awk '$2 != "root/root" {print "Unexpected ownership:", $0; 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 dpkg-deb --raw-extract "$deb" "$work/root"
-cp octoleo-luagram-scm-1.rockspec "$work/spec"
+cp luagram-scm-1.rockspec "$work/spec"
 cd "$work/root"
 md5sum --check --quiet DEBIAN/md5sums
 test -s "usr/share/doc/$package/copyright"

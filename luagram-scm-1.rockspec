@@ -1,5 +1,5 @@
 rockspec_format = "3.0"
-package = "octoleo-luagram"
+package = "luagram"
 version = "scm-1"
 source = {
     dir = "luagram",

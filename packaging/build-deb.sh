@@ -9,9 +9,9 @@ if (( $# != 1 )) || [[ ! $1 =~ ^(0~git[0-9]+|(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(
     echo "Usage: packaging/build-deb.sh 0~gitNUMBER|MAJOR.MINOR.PATCH" >&2
     exit 2
 fi
-package=lua-octoleo-luagram
+package=luagram
 version=$1
-spec=octoleo-luagram-scm-1.rockspec
+spec=luagram-scm-1.rockspec
 maintainer='Octoleo <octoleo@users.noreply.github.com>'
 homepage=https://github.com/octoleo/luagram
 if [[ -z ${SOURCE_DATE_EPOCH:-} ]]; then
@@ -71,7 +71,7 @@ Architecture: all
 Multi-Arch: foreign
 Maintainer: $maintainer
 Installed-Size: $size
-Provides: lua5.3-octoleo-luagram, lua5.4-octoleo-luagram, lua5.5-octoleo-luagram
+Provides: lua-luagram, lua5.3-luagram, lua5.4-luagram, lua5.5-luagram
 Suggests: lua5.4 | lua5.3 | lua5.5
 Homepage: $homepage
 Description: portable Lua client for Telegram cloud accounts
