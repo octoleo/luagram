@@ -30,7 +30,7 @@ case "${1:-}" in
         mkdir -p -- "$(dirname "$session")"
         exec .venv/bin/python -I tools/login.py "$session"
         ;;
-    check|saved|media|logout|github|export)
+    check|saved|media|lifecycle|logout|github|export)
         if [[ "$1" == github || "$1" == export ]]; then
             command -v /usr/bin/python3 >/dev/null
             /usr/bin/python3 -I -c "import cryptography" || { echo "Install python3-cryptography" >&2; exit 2; }
@@ -73,8 +73,8 @@ sys.exit(subprocess.run(args, input=plain).returncode)
 PY
         ;;
     *)
-        echo "Usage: tools/live network|login|github|export|check|saved|media|logout" >&2
-        echo "check reads only. saved and media write only to your Saved Messages. logout revokes this session." >&2
+        echo "Usage: tools/live network|login|github|export|check|saved|media|lifecycle|logout" >&2
+        echo "check reads only. saved and media write only to your Saved Messages. lifecycle verifies and removes its own test items. logout revokes this session." >&2
         exit 2
         ;;
 esac

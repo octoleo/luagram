@@ -20,6 +20,27 @@ NAMES = ("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "LUAGRAM_SESSION_B64")
 CONTEXT = b"octoleo/luagram/ci/v1"
 HEADER = b"LGC1"
 
+# A successful process exit alone cannot prove every live check ran. These
+# fixed markers are the only container output that may enter the Actions log.
+READ_CHECK = b"PASS  Direct session, identity, dialogs, Saved Messages and update difference"
+SAVED_CHECKS = (
+    b"PASS  Saved Messages send and readback",
+    b"PASS  Saved Messages reply and parent",
+    b"PASS  Saved Messages edit and readback",
+    b"PASS  Saved Messages upload and byte-for-byte download",
+    b"PASS  Saved Messages deletion and verified cleanup",
+)
+SAVED_STAGES = ("send", "reply", "edit", "upload", "download", "cleanup")
+ERROR_NAMES = (
+    b"AUTH_KEY_DUPLICATED", b"AUTH_KEY_UNREGISTERED", b"SESSION_REVOKED", b"SESSION_EXPIRED",
+    b"FLOOD_WAIT_", b"timeout", b"io_error", b"http_403", b"http_404", b"http_429",
+    b"invalid_endpoint", b"invalid_mtproto_packet", b"invalid_tl_reply", b"rpc_result_timeout",
+    b"REPLY_MESSAGE_ID_INVALID", b"MESSAGE_ID_INVALID", b"MESSAGE_NOT_MODIFIED",
+    b"MESSAGE_EDIT_TIME_EXPIRED", b"MESSAGE_DELETE_FORBIDDEN", b"FILE_REFERENCE_EXPIRED",
+    b"FILE_MIGRATE_", b"FILE_PART_INVALID", b"MD5_CHECKSUM_INVALID", b"invalid_chunk",
+    b"file_unavailable", b"upload_refused", b"unsupported_file_redirect", b"sink_stopped",
+)
+
 
 def session_id(raw):
     """Check the LG01 interchange header before allowing a network call."""
@@ -118,27 +139,41 @@ def selftest():
     print("PASS  Offline Docker session restore and encrypted requests")
 
 
-def verify():
+def check_result(mode, result):
+    """Report confirmed progress, never echoing raw output or server data."""
+    expected = (READ_CHECK,) + (SAVED_CHECKS if mode == "lifecycle" else ())
+    reported = tuple(result.stdout.splitlines())
+    for marker, actual in zip(expected, reported):
+        if actual != marker:
+            break
+        if marker == READ_CHECK:
+            print("PASS  Restored session, account identity, dialogs, history and synchronization")
+        else:
+            print(marker.decode("ascii"))
+
+    if result.returncode or result.stderr:
+        errors = result.stderr.splitlines()
+        for stage in SAVED_STAGES:
+            marker = "FAIL  Saved Messages " + stage
+            if marker.encode("ascii") in errors:
+                print(marker, flush=True)
+        for reason in ERROR_NAMES:
+            if reason in result.stderr:
+                sys.exit("Live Telegram check failed (" + reason.decode("ascii") + "). See docs/live.md.")
+        sys.exit("Live Telegram check failed. See docs/live.md.")
+    if reported != expected:
+        sys.exit("Live check did not confirm every expected operation in order.")
+
+
+def verify(*, saved_messages=False):
     # Remove credentials from the process environment before starting Docker.
     values = [os.environ.pop(name, "") for name in NAMES]
     if not all(values):
         sys.exit("Live testing enabled but a required Telegram secret is missing.")
     raw = restore(*values)
-    for mode in ("check", "portable"):
-        print("Starting a new read-only Telegram client (" + mode + ")", flush=True)
-        result = run_container(mode, raw)
-        # Do not send remote data or arbitrary output to GitHub's log parser.
-        if result.returncode:
-            for reason in (b"AUTH_KEY_DUPLICATED", b"AUTH_KEY_UNREGISTERED", b"SESSION_REVOKED",
-                           b"SESSION_EXPIRED", b"FLOOD_WAIT_", b"timeout", b"io_error",
-                           b"http_403", b"http_404", b"http_429", b"invalid_endpoint",
-                           b"invalid_mtproto_packet", b"invalid_tl_reply", b"rpc_result_timeout"):
-                if reason in result.stderr:
-                    sys.exit("Live Telegram check failed (" + reason.decode("ascii") + "). See docs/live.md.")
-            sys.exit("Live Telegram check failed. Verify the session and Docker runtime.")
-        if result.stdout.strip() != b"PASS  Direct session, identity, dialogs, Saved Messages and update difference":
-            sys.exit("Live check did not confirm all read-only operations.")
-        print("PASS  Restored session, account identity, dialogs, history and synchronization")
+    for mode in ("check", "lifecycle" if saved_messages else "portable"):
+        print("Starting a new Telegram client (" + mode + ")", flush=True)
+        check_result(mode, run_container(mode, raw))
 
 
 if __name__ == "__main__":
@@ -146,6 +181,8 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] == ["verify"]:
             verify()
+        elif sys.argv[1:] == ["verify", "--saved-messages"]:
+            verify(saved_messages=True)
         elif sys.argv[1:] == ["selftest"]:
             selftest()
         elif len(sys.argv) == 3 and sys.argv[1] in ("export", "github"):

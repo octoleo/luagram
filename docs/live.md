@@ -1,9 +1,10 @@
 # Sign in once and test LuaGram in GitHub Actions
 
 Use a dedicated Telegram test account with no private chats or administrative
-privileges. This connects to Telegram's **production network**. Sign in on
-your own machine, outside GitHub. Telegram needs a network connection for
-that first sign-in. You can export an existing login offline.
+privileges. Live runs connect to Telegram's **production network** and
+create, edit and delete test messages in the account's **Saved Messages**.
+Sign in on your own machine, outside GitHub. Telegram needs a network
+connection for that first sign-in. You can export an existing login offline.
 
 ## One-time setup on Ubuntu
 
@@ -98,22 +99,47 @@ gh workflow run telegram.yml --ref main --repo octoleo/luagram
 - With `LUAGRAM_LIVE=true`, pushes to `main` and trusted same-repository
   human PRs targeting `main` also run the live job. Forks and bot PRs stay
   offline. A manual run on `main` requests the live check explicitly.
-- Look for **Restore Telegram in two fresh containers** and two PASS lines.
-  A skipped job means the account was never checked. An enabled job fails
-  on missing or inconsistent secrets. Live jobs queue to avoid concurrent
-  use of the same authorization.
+- Look for **Restore Telegram in two fresh containers**. A skipped job means
+  the account was never checked. An enabled job fails on missing or inconsistent
+  secrets. Live jobs queue to avoid concurrent use of the same authorization.
 
 The runner builds an image without credentials. It decrypts the login in
-memory and passes it through stdin to two consecutive, non-root, read-only
-containers. The first uses OpenSSL for AES-IGE. The second uses LuaGram's
-portable Lua AES implementation. Both use the Linux host for HTTPS, hashes,
-time and randomness. Each verifies the current user, update state, a small
-dialogs page, Saved Messages history and an account difference. Neither sends
-messages, marks them read or logs out. Telegram may display the account as
-online. Logs omit message contents, account IDs and raw server responses.
+memory and passes it through stdin to two consecutive non-root containers
+with read-only filesystems. The first uses OpenSSL for AES-IGE and only reads
+from Telegram. The second uses LuaGram's portable Lua AES implementation.
+Both verify the current user, update state, dialogs, Saved Messages history
+and an account difference. Look for two session restoration PASS lines.
+Telegram may display the account as online. Logs omit message contents,
+account IDs and raw server responses.
 
-This verifies session reuse after process restarts. It does not test a
-reader's secure storage, initial authorization, Wi-Fi wake or power budget.
+This verifies session reuse after process restarts. A reader's secure storage,
+initial authorization, Wi-Fi wake and power budget still need device tests.
+
+### Saved Messages checks
+
+The second container then runs five checks. A successful run prints all five
+additional lines in order.
+
+```text
+PASS  Saved Messages send and readback
+PASS  Saved Messages reply and parent
+PASS  Saved Messages edit and readback
+PASS  Saved Messages upload and byte-for-byte download
+PASS  Saved Messages deletion and verified cleanup
+```
+
+Each run uses a unique random marker starting with `LuaGram CI `. It sends
+a text, checks that the reply points to it, then edits the original and
+reads it back. It uploads a synthetic binary document with a caption and
+compares every downloaded byte. The 32 KiB first part and 257-byte final
+part exercise both full and partial transfers. The test deletes only its
+three messages using `self` scope and verifies their removal by ID. Before
+each edit or deletion, it checks the peer and the exact text or caption.
+
+If a check fails, the runner attempts cleanup without blindly resending
+writes. An interruption or a Telegram error can leave test messages behind.
+Inspect Saved Messages before retrying. The test messages from one run
+share the same random marker. Never bulk-delete by prefix.
 
 ## Local tests
 
@@ -123,18 +149,23 @@ another absolute path. Use `tools/live login` once per new login. Repeat
 `tools/live check` to verify a restart. Each check verifies the file's owner
 and permissions, waits for authenticated decryption and feeds Lua via stdin.
 
+To reproduce the second container's reads, writes and cleanup with your
+separate local session, run `tools/live lifecycle`. For a read-only check,
+use `tools/live check`.
+
+To leave test messages available for manual inspection, use either command
+below.
+
 ```bash
 tools/live saved
 tools/live media
 ```
 
-These two **optional local writes** create messages in **your own Saved
-Messages**. They are never invoked by the workflow. The first sends a text
-and reply and verifies the reply ID. The second uploads a small text file,
-sends it with a caption, downloads it and compares the bytes. The messages
-remain available for inspection. Check Saved Messages before repeating a
-failed write. The media test reports `FILE_MIGRATE_N` if Telegram locates
-the file on a different DC.
+The first sends a text and reply and verifies the reply ID. The second
+uploads a small text file, sends it with a caption, downloads it and compares
+the bytes. Both target only Saved Messages. Check Saved Messages before
+repeating a failed write. The media test reports `FILE_MIGRATE_N` if Telegram
+locates the file on a different DC.
 
 ## Troubleshooting
 

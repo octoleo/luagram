@@ -21,7 +21,7 @@ COPY luagram/actions.lua luagram/aes.lua luagram/auth.lua luagram/client.lua \
      luagram/linux.lua luagram/media.lua luagram/messages.lua luagram/mtproto.lua \
      luagram/peers.lua luagram/preview.lua luagram/schema.lua luagram/schema_extra.lua \
      luagram/session.lua luagram/sponsors.lua luagram/sync.lua luagram/tl.lua ./luagram/
-COPY examples/live.lua ./examples/
+COPY examples/live.lua examples/saved_messages.lua ./examples/
 
 # The runtime has no session file. Supply one on stdin or run selftest offline.
 USER 65534:65534

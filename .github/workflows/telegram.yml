@@ -55,11 +55,11 @@ jobs:
           persist-credentials: false
       - name: Build a clean runner without credentials or PR artifacts
         run: docker build --file Dockerfile.live --tag luagram-live:ci .
-      - name: Check identity, dialogs, history and synchronization twice
+      - name: Restore twice, then test sends, replies, edits, file transfers and deletion in Saved Messages
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           LUAGRAM_SESSION_B64: ${{ secrets.LUAGRAM_SESSION_B64 }}
         run: |
           ulimit -c 0
-          /usr/bin/python3 -I tools/ci_session.py verify
+          /usr/bin/python3 -I tools/ci_session.py verify --saved-messages

@@ -12,7 +12,11 @@ local adapter = {
     md5_new = function() return function() return ("m"):rep(16) end end,
     random = function(n) return ("r"):rep(n) end,
 }
-local list, payload, writes, revoked
+local list, payload, writes, revoked, edits, deletes, scenario, downloads
+local function page(items)
+    return { _ = "messages.messages", messages = items, users = { user }, chats = {}, topics = {} }
+end
+
 local function respond(q)
     if q._ == "users.getUsers" then
         assert(#q.id == 1 and q.id[1]._ == "inputUserSelf")
@@ -24,11 +28,29 @@ local function respond(q)
         return { _ = "messages.dialogs", dialogs = {}, messages = {}, users = {}, chats = {} }
     elseif q._ == "messages.getHistory" then
         assert(q.peer._ == "inputPeerSelf")
-        return { _ = "messages.messages", messages = list, users = { user }, chats = {}, topics = {} }
+        return page(list)
+    elseif q._ == "messages.getMessages" then
+        assert(#q.id == 1 and q.id[1]._ == "inputMessageID")
+        local item = assert(list[q.id[1].id])
+        if item._ == "messageEmpty" and scenario == "absent" then return page({}) end
+        return page({item})
+    elseif q._ == "messages.editMessage" then
+        assert(q.id == 2 and q.peer._ == "inputPeerSelf" and q.message:match(" edited$"))
+        edits = edits + 1
+        if scenario ~= "no_edit" then list[q.id].message = q.message end
+        return { _ = "updatesTooLong" }
+    elseif q._ == "messages.deleteMessages" then
+        assert(#q.id == 1 and not q.revoke)
+        local key = q.id[1]
+        assert(key > 1 and list[key].peer_id.user_id == id and list[key].message:match("^LuaGram CI "))
+        deletes = deletes + 1
+        if scenario ~= "no_delete" or key ~= 4 then list[key] = { _ = "messageEmpty", id = key } end
+        return { _ = "messages.affectedMessages", pts = 20, pts_count = 1 }
     elseif q._ == "updates.getDifference" then
         return { _ = "updates.differenceEmpty", seq = 1, date = 500 }
     elseif q._ == "upload.saveFilePart" then
-        payload = q.bytes
+        assert(q.file_part * 32768 == #(payload or ""))
+        payload = (payload or "") .. q.bytes
         return true
     elseif q._ == "messages.sendMedia" or q._ == "messages.sendMessage" then
         assert(q.peer._ == "inputPeerSelf")
@@ -44,9 +66,23 @@ local function respond(q)
             } }
         end
         list[#list + 1] = item
+        if scenario == "wrong_peer" then item.peer_id.user_id = tl.long("12") end
+        if scenario == "user_edit" and writes == 2 then list[2].message = "changed elsewhere" end
+        if scenario == "no_receipt" then return { _ = "updatesTooLong" } end
+        if scenario and writes == 1 then
+            return { _ = "updates", users = {}, chats = {}, date = 501, seq = 5, updates = {
+                { _ = "updateMessageID", id = 1, random_id = tl.long("12") },
+                { _ = "updateMessageID", id = item.id, random_id = q.random_id },
+            } }
+        end
         return { _ = "updateShortSentMessage", id = item.id, pts = 8, pts_count = 1, date = 501 }
     elseif q._ == "upload.getFile" then
-        return { _ = "upload.file", bytes = payload, type = { _ = "storage.fileUnknown" }, mtime = 0 }
+        local offset = tonumber(tl.decimal(q.offset))
+        assert(offset == downloads * 32768 and q.limit == 32768)
+        downloads = downloads + 1
+        local chunk = payload:sub(offset + 1, offset + q.limit)
+        if scenario == "corrupt" and offset > 0 then chunk = ("!"):rep(#chunk) end
+        return { _ = "upload.file", bytes = chunk, type = { _ = "storage.fileUnknown" }, mtime = 0 }
     elseif q._ == "auth.logOut" then
         revoked = true
         return { _ = "auth.loggedOut" }
@@ -58,23 +94,61 @@ local transport = {}
 function transport:call(body, callback)
     local q = tl.decode(body)
     if q._ == "invokeWithLayer" then q = q.query.query end
-    callback(tl.encode(respond(q), q))
+    local result = respond(q)
+    if scenario == "lost_send" and q._ == "messages.sendMessage" then
+        return callback(nil, "timeout")
+    end
+    callback(tl.encode(result, q))
 end
 local mtproto = require("luagram.mtproto")
 package.loaded["luagram.linux"] = { new = function() return adapter end }
 package.loaded["luagram.mtproto"] = { new = function() return transport end }
-for _, mode in ipairs({ "check", "portable", "saved", "media", "logout" }) do
-    list, payload, writes, revoked = { message(1, "existing") }, nil, 0, false
-    local printed = false
+local function run(mode, fault)
+    list, payload, writes, revoked = { message(1, "LuaGram CI existing original") }, nil, 0, false
+    edits, deletes, scenario, downloads = 0, 0, fault, 0
+    local output, errors, status = {}, "", 0
     local env = setmetatable({
-        arg = { mode }, print = function() printed = true end,
-        io = { read = function(n) return input:sub(1, n) end, stderr = io.stderr },
-        os = { exit = function() error("live example exited") end },
+        arg = { mode }, print = function(line) output[#output + 1] = line end,
+        io = { read = function(n) return input:sub(1, n) end,
+            stderr = { write = function(_, ...) errors = errors .. table.concat({...}) end } },
+        os = { exit = function(code) status = code end },
     }, { __index = _G })
     assert(loadfile("examples/live.lua", "t", env))()
-    assert(printed and revoked == (mode == "logout") and (payload ~= nil) == (mode == "media"))
-    assert(writes == ({ check = 0, portable = 0, saved = 2, media = 1, logout = 0 })[mode])
+    assert(list[1].message == "LuaGram CI existing original")
+    assert(not errors:find("existing") and not table.concat(output):find("existing"))
+    return status, output, errors
 end
+
+for _, mode in ipairs({ "check", "portable", "saved", "media", "logout" }) do
+    local status, output = run(mode)
+    assert(status == 0 and #output > 0 and revoked == (mode == "logout") and (payload ~= nil) == (mode == "media"))
+    assert(writes == ({ check = 0, portable = 0, saved = 2, media = 1, logout = 0 })[mode])
+    assert(edits == 0 and deletes == 0)
+end
+
+for _, scenario_name in ipairs({ "success", "absent", "no_receipt" }) do
+    local status, output, errors = run("lifecycle", scenario_name)
+    assert(status == 0 and #output == 6 and errors == "", errors)
+    assert(not revoked and writes == 3 and edits == 1 and deletes == 3)
+    assert(#payload == 32768 + 257 and downloads == 2)
+    for i = 2, 4 do assert(list[i]._ == "messageEmpty") end
+end
+
+-- Timeouts, incorrect replies and concurrent edits must never broaden cleanup.
+local function fails(fault, stage, sends, removals)
+    local status, output, errors = run("lifecycle", fault)
+    assert(status == 1 and errors:find("FAIL  Saved Messages " .. stage), fault)
+    assert(not revoked and writes == sends and deletes == removals, fault)
+    assert(not table.concat(output):find("verified cleanup"))
+end
+fails("no_edit", "edit", 2, 2)
+fails("lost_send", "send", 1, 1)
+fails("wrong_peer", "send", 1, 0)
+fails("user_edit", "edit", 2, 1)
+assert(edits == 0 and list[2].message == "changed elsewhere")
+fails("corrupt", "download", 3, 3)
+fails("no_delete", "cleanup", 3, 3)
+assert(list[2]._ == "messageEmpty" and list[3]._ == "messageEmpty" and list[4]._ == "message")
 print("Live runner offline checks passed")
 
 -- The public diagnostic never reads a session. A 200 with the wrong reply
