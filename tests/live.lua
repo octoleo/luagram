@@ -12,7 +12,7 @@ local adapter = {
     md5_new = function() return function() return ("m"):rep(16) end end,
     random = function(n) return ("r"):rep(n) end,
 }
-local list, payload, writes, revoked, edits, deletes, scenario, downloads
+local list, payload, writes, revoked, edits, deletes, scenario, downloads, stale
 local function page(items)
     return { _ = "messages.messages", messages = items, users = { user }, chats = {}, topics = {} }
 end
@@ -39,6 +39,11 @@ local function respond(q)
     elseif q._ == "messages.getMessages" then
         assert(#q.id == 1 and q.id[1]._ == "inputMessageID")
         local item = assert(list[q.id[1].id])
+        if stale and stale.id == item.id then
+            local old = stale
+            stale = nil
+            return page({old})
+        end
         if item._ == "messageEmpty" and scenario == "absent" then return page({}) end
         if item._ == "messageEmpty" and (scenario == "zero" or scenario == "still_visible") then
             return page({{ _ = "messageEmpty", id = 0 }})
@@ -54,6 +59,7 @@ local function respond(q)
         local key = q.id[1]
         assert(key > 1 and list[key].peer_id.user_id == id and list[key].message:match("^LuaGram CI "))
         deletes = deletes + 1
+        if scenario == "delayed" then stale = list[key] end
         if scenario ~= "no_delete" or key ~= 4 then list[key] = { _ = "messageEmpty", id = key } end
         return { _ = "messages.affectedMessages", pts = 20, pts_count = 1 }
     elseif q._ == "updates.getDifference" then
@@ -118,7 +124,7 @@ package.loaded["luagram.linux"] = { new = function() return adapter end }
 package.loaded["luagram.mtproto"] = { new = function() return transport end }
 local function run(mode, fault)
     list, payload, writes, revoked = { message(1, "LuaGram CI existing original") }, nil, 0, false
-    edits, deletes, scenario, downloads = 0, 0, fault, 0
+    edits, deletes, scenario, downloads, stale = 0, 0, fault, 0, nil
     local output, errors, status = {}, "", 0
     local env = setmetatable({
         arg = { mode }, print = function(line) output[#output + 1] = line end,
@@ -148,7 +154,7 @@ for _, scenario_name in ipairs({ "success", "absent", "no_receipt" }) do
 end
 
 -- Timeouts, incorrect replies and concurrent edits must never broaden cleanup.
-for _, variant in ipairs({"invalid_id", "zero"}) do
+for _, variant in ipairs({"invalid_id", "zero", "delayed"}) do
     local code, lines = run("lifecycle", variant)
     assert(code == 0 and deletes == 3 and lines[#lines]:find("verified cleanup"))
 end

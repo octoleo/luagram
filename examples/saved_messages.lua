@@ -108,7 +108,7 @@ local function run(client, call, user_id, report, fail)
 
     -- One failed lookup must not prevent cleanup of the other known items.
     local phase
-    local function confirm_removal(id)
+    local function confirm_removal(id, retried)
         -- Some servers return a placeholder with no usable ID. An error
         -- alone is never evidence of deletion. Query the precise one-ID
         -- window in Saved Messages as an independent check in that case.
@@ -118,7 +118,14 @@ local function run(client, call, user_id, report, fail)
         if result then
             if #result.messages == 0 then return end
             local raw = result.messages[1]
-            assert(#result.messages == 1 and raw._ == "messageEmpty")
+            assert(#result.messages == 1)
+            if raw._ == "message" and raw.id == id and not retried then
+                -- A stale read immediately after deletion warrants one more
+                -- lookup. Only the lookup is repeated, never the deletion.
+                report("INFO  Saved Messages rechecking a still-visible ID")
+                return confirm_removal(id, true)
+            end
+            assert(raw._ == "messageEmpty")
             if raw.id == id then return end
             assert(raw.id == 0)
             report("INFO  Saved Messages empty placeholder with zero ID")

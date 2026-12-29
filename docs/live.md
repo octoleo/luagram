@@ -135,6 +135,10 @@ compares every downloaded byte. The 32 KiB first part and 257-byte final
 part exercise both full and partial transfers. The test deletes only its
 three messages using `self` scope and verifies their removal by ID. Before
 each edit or deletion, it checks the peer and the exact text or caption.
+If a deleted message still appears, the runner repeats the lookup once.
+An ambiguous empty placeholder or invalid-ID response needs confirmation
+from the exact ID range in Saved Messages history. The runner never repeats
+the delete or removes leftovers from an earlier run.
 
 If a check fails, the runner attempts cleanup without blindly resending
 writes. An interruption or a Telegram error can leave test messages behind.

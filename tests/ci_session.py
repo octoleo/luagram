@@ -168,6 +168,14 @@ class PortableTest(TestCase):
             with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
                 ci.check_result("lifecycle", subprocess.CompletedProcess([], status, complete, stderr))
 
+    def test_cleanup_notice_cannot_replace_confirmation(self):
+        notice = b"INFO  Saved Messages rechecking a still-visible ID\n"
+        with redirect_stdout(io.StringIO()) as output:
+            ci.check_result("lifecycle", subprocess.CompletedProcess([], 0, SUCCESS + notice + SAVED, b""))
+            with self.assertRaises(SystemExit):
+                ci.check_result("lifecycle", subprocess.CompletedProcess([], 0, SUCCESS + notice, b""))
+        self.assertIn(notice.decode("ascii"), output.getvalue())
+
     def test_failed_saved_operation_reports_only_verified_stages_and_known_errors(self):
         progress = SUCCESS + SAVED.splitlines(keepends=True)[0]
         stderr = (b"FAIL  Saved Messages reply\nFAIL  Saved Messages cleanup\n"
