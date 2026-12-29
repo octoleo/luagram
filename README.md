@@ -41,13 +41,12 @@ print("Telegram layer", tl.layer, tl.decode(bytes)._, #bytes)'
 
 ## Install the portable library
 
-The package name is **luagram**. The default LuaRocks index lists
-[another project](https://luarocks.org/modules/hereadvertise/luagram)
-under the same name. Install the release directly or follow the
-[publisher-specific instructions](docs/packaging.md#install-from-luarocks).
+Install [LuaGram from LuaRocks](https://luarocks.org/modules/llewellyn/luagram)
+with the publisher name included. The unqualified name selects
+[another project](https://luarocks.org/modules/hereadvertise/luagram).
 
 ```bash
-luarocks --lua-version=5.4 install --local https://github.com/octoleo/luagram/releases/download/v0.1.0/luagram-0.1.0-1.all.rock
+luarocks --lua-version=5.4 install --local llewellyn/luagram 0.1.0-1
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```

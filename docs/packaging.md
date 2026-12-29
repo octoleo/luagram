@@ -33,19 +33,25 @@ The default LuaRocks index already lists [another project called
 unqualified `luarocks install luagram` would select that project. Use
 separate LuaRocks trees if you need both.
 
-After publication under the `octoleo` LuaRocks account, select that
-publisher explicitly. The part before the slash selects the account.
+Use [llewellyn/luagram](https://luarocks.org/modules/llewellyn/luagram)
+to select the correct publisher. LuaRocks uses `0.1.0-1` for the first
+packaging revision of LuaGram 0.1.0.
 
 ```bash
-luarocks --lua-version=5.4 install --local octoleo/luagram
+luarocks --lua-version=5.4 install --local llewellyn/luagram 0.1.0-1
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```
 
-If the publishing account differs, use its actual LuaRocks username.
-To install a specific release independently of the registry, download
-the `.all.rock` from [GitHub Releases](https://github.com/octoleo/luagram/releases)
-and pass its local path to `luarocks install`.
+Alternatively, install the prebuilt portable rock directly from GitHub.
+
+```bash
+luarocks --lua-version=5.4 install --local https://github.com/octoleo/luagram/releases/download/v0.1.0/luagram-0.1.0-1.all.rock
+```
+
+The checksums attached to [GitHub Releases](https://github.com/octoleo/luagram/releases)
+apply to those exact downloads. LuaRocks can repack the source archive
+from the tagged commit, so its archive checksum can differ.
 
 ## Build and verify locally
 
@@ -67,8 +73,7 @@ The script does not create tags or publish packages.
 
 ## Ubuntu and the VDM APT repository
 
-On Ubuntu 24.04 or 26.04 with the OctoLeo VDM feed configured, after the first
-stable package is published, install with
+On Ubuntu 24.04 or 26.04 with the OctoLeo VDM feed configured, run
 
 ```bash
 sudo apt update

@@ -42,12 +42,12 @@ luarocks --lua-version=5.4 --tree="$work/test" install "./$name.all.rock"
 # Exercise the registry's publisher-specific lookup without contacting it.
 # Only stable builds appear in the publisher's regular manifest.
 if [[ -n $tag ]]; then
-    publisher="$work/registry/manifests/octoleo"
+    publisher="$work/registry/manifests/llewellyn"
     mkdir -p "$publisher"
     cp "$name.rockspec" "$name.src.rock" "$publisher/"
     luarocks-admin --lua-version=5.4 make_manifest "$publisher"
     luarocks --lua-version=5.4 --only-server="file://$work/registry" \
-        --tree="$work/scoped" install octoleo/luagram
+        --tree="$work/scoped" install llewellyn/luagram
     cmp luagram/luagram.lua scoped/share/lua/5.4/luagram.lua
 fi
 
