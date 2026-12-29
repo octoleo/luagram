@@ -63,9 +63,15 @@ GnuPG and the login helper with throwaway data. The Docker workflow exercises
 the session handoff with a synthetic login and no container network access.
 Contributors need no credentials. Maintainers can enable [live checks](docs/live.md)
 for trusted changes with a dedicated CI login stored in Actions secrets.
-The second container writes only to Saved Messages. Keep edits and deletions
+The second container writes only to Saved Messages. An optional third
+container checks [messaging between dedicated users](docs/two-accounts.md).
+Keep edits and deletions
 limited to messages created by the current run. Test cleanup after failures
 and preserve unrelated messages. Keep credentials out of fixtures and builds.
+
+List new portable modules in the [rockspec](luagram-scm-1.rockspec).
+Both [package builds](docs/packaging.md) use that list and verify the
+installed modules outside the checkout.
 
 To run the Docker checks locally with Docker and `python3-cryptography` installed,
 run these commands from the checkout.

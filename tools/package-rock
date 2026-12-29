@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Build both rocks from the same checkout. No Telegram session or Git access needed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if (( $# > 1 )) || [[ $# == 1 && ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Usage: tools/package-rock [vMAJOR.MINOR.PATCH]" >&2
+    exit 2
+fi
+
+tag=${1:-}
+version=${tag#v}
+name="luagram-${version:-scm}-1"
+template=luagram-scm-1.rockspec
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+out="$PWD/dist"
+mkdir -p "$out" "$work/luagram"
+if [[ -n $tag ]]; then
+    sed -e "s/^version = \"scm-1\"$/version = \"$version-1\"/" \
+        -e "/^source = {$/a\\    tag = \"$tag\"," "$template" > "$work/$name.rockspec"
+else
+    cp "$template" "$work/"
+fi
+
+# Allow only the portable modules. Never archive a checkout containing local state.
+lua5.4 -E - "$work/$name.rockspec" > "$work/modules" <<'LUA'
+local spec = {}
+assert(loadfile(arg[1], "t", spec))()
+assert(spec.package == "luagram", "unexpected package name")
+for _, path in pairs(spec.build.modules) do
+    assert(path == "luagram.lua" or path:match("^luagram/[%w_]+%.lua$"))
+    print(path)
+end
+LUA
+mapfile -t modules < "$work/modules"
+cp --parents LICENSE "${modules[@]}" "$work/luagram/"
+cd "$work"
+zip -qr "$name.src.rock" "$name.rockspec" luagram
+luarocks --lua-version=5.4 build --pack-binary-rock "./$name.src.rock"
+luarocks --lua-version=5.4 --tree="$work/test" install "./$name.all.rock"
+
+# Exercise the registry's publisher-specific lookup without contacting it.
+# Only stable builds appear in the publisher's regular manifest.
+if [[ -n $tag ]]; then
+    publisher="$work/registry/manifests/octoleo"
+    mkdir -p "$publisher"
+    cp "$name.rockspec" "$name.src.rock" "$publisher/"
+    luarocks-admin --lua-version=5.4 make_manifest "$publisher"
+    luarocks --lua-version=5.4 --only-server="file://$work/registry" \
+        --tree="$work/scoped" install octoleo/luagram
+    cmp luagram/luagram.lua scoped/share/lua/5.4/luagram.lua
+fi
+
+# Disable the default search paths so source files cannot mask missing modules.
+lua5.4 -E - "$name.rockspec" <<'LUA'
+package.path, package.cpath = "test/share/lua/5.4/?.lua", ""
+local spec = {}
+assert(loadfile(arg[1], "t", spec))()
+for module in pairs(spec.build.modules) do
+    assert(require(module))
+end
+assert(require("luagram").new)
+assert(require("luagram.tl").layer == require("luagram.schema_extra").layer)
+print("Portable LuaRock installed and imported successfully")
+LUA
+files=("$name.rockspec" "$name.src.rock" "$name.all.rock")
+sha256sum "${files[@]}" > SHA256SUMS.luarocks
+cp "${files[@]}" SHA256SUMS.luarocks "$out/"

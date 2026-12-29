@@ -9,6 +9,8 @@ native/**
 examples/**
 !examples/live.lua
 !examples/saved_messages.lua
+!examples/pair.lua
+!examples/pair_peers.lua
 !luagram/
 luagram/**
 !luagram/actions.lua

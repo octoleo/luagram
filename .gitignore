@@ -11,4 +11,5 @@
 .venv/
 __pycache__/
 build/
+dist/
 *.ci.b64

@@ -28,7 +28,7 @@ jobs:
         run: echo 'Live Telegram is disabled. See docs/live.md for the one-time setup.' >> "$GITHUB_STEP_SUMMARY"
 
   telegram:
-    name: Restore Telegram in two fresh containers
+    name: Restore Telegram and verify live messaging
     needs: docker
     # Never use pull_request_target. Treat anyone with repository write access
     # as trusted when using repository secrets. Fork and bot PRs stay offline.
@@ -63,3 +63,18 @@ jobs:
         run: |
           ulimit -c 0
           /usr/bin/python3 -I tools/ci_session.py verify --saved-messages
+      - name: Test delivery and cleanup between two dedicated accounts
+        if: vars.LUAGRAM_TWO_ACCOUNT == 'true'
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          LUAGRAM_SESSION_B64: ${{ secrets.LUAGRAM_SESSION_B64 }}
+          LUAGRAM_SECOND_SESSION_B64: ${{ secrets.LUAGRAM_SECOND_SESSION_B64 }}
+          LUAGRAM_TEST_GROUP_ID: ${{ vars.LUAGRAM_TEST_GROUP_ID }}
+          LUAGRAM_TEST_CHANNEL_ID: ${{ vars.LUAGRAM_TEST_CHANNEL_ID }}
+        run: |
+          ulimit -c 0
+          /usr/bin/python3 -I tools/ci_session.py verify-pair
+      - name: Report disabled two-account checks
+        if: vars.LUAGRAM_TWO_ACCOUNT != 'true'
+        run: echo 'Two-account tests skipped. Use tools/live github-second to enable them.' >> "$GITHUB_STEP_SUMMARY"
