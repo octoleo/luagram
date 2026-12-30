@@ -5,8 +5,9 @@ send a reply, synchronize changes or transfer a file without running a relay.
 This independent project uses the [Telegram API](https://core.telegram.org/api).
 It is not affiliated with Telegram.
 
-**[LuaGram 0.1.0](https://github.com/octoleo/luagram/releases/tag/v0.1.0)**
-is the first release. The offline tests exercise the wire protocol, the API
+[Latest release](https://github.com/octoleo/luagram/releases/latest) · [Installation guide](docs/packaging.md)
+
+The offline tests exercise the wire protocol, the API
 schema and the native bindings. Live tests cover Saved Messages and private
 chats between two dedicated accounts. Reader hardware still needs separate
 testing.
@@ -17,9 +18,8 @@ testing.
 supplies HTTPS, random bytes, hashes, time and gzip. LuaGram handles encryption,
 packet validation, requests, updates and Telegram's binary types. Start with
 [the Linux test](docs/live.md) or the [host interface](docs/transport.md).
-The current checkout can [create a fresh key and sign in by QR](docs/authorization.md)
-with optional Telegram two-step verification. LuaRocks 0.1.0 predates these
-changes. The existing Docker messaging tests still use dedicated saved sessions.
+LuaGram can [create a fresh key and sign in by QR](docs/authorization.md)
+with optional Telegram two-step verification. The existing Docker messaging tests still use dedicated saved sessions.
 
 **Native TDLib** uses Telegram's C++ library through a small Lua binding to
 `libtdjson`. On supported desktop hosts this gives you TDLib's login state
@@ -45,7 +45,7 @@ with the publisher name included. The unqualified name selects
 [another project](https://luarocks.org/modules/hereadvertise/luagram).
 
 ```bash
-luarocks --lua-version=5.4 install --local llewellyn/luagram 0.1.0-1
+luarocks --lua-version=5.4 install --local llewellyn/luagram
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```

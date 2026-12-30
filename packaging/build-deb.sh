@@ -44,6 +44,8 @@ while IFS= read -r path; do
         ln -sr "$lua/5.3/$path" "$lua/$abi/$path"
     done
 done < "$work/modules"
+# All ABI trees share this client via relative symlinks.
+sed -i "s/^Client\.VERSION = \"scm\"$/Client.VERSION = \"$version\"/" "$lua/5.3/luagram/client.lua"
 
 {
     printf 'LuaGram contributors\nUpstream source: %s\n\n' "$homepage"

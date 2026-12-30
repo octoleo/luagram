@@ -3,6 +3,8 @@ local tl = require("luagram.tl")
 local peers = require("luagram.peers")
 local messages = require("luagram.messages")
 local Client = {}
+-- Release packages stamp this default. Applications may specify their own version.
+Client.VERSION = "scm"
 Client.__index = Client
 local zero = string.rep("\0", 8)
 
@@ -178,7 +180,7 @@ function Client.new(io, session, options)
     return setmetatable({
         transport = transport, api_id = session.api_id, dc = session.dc, test = session.test or false,
         io = io, device = options.device or "LuaGram", system = options.system or _VERSION,
-        version = options.version or "0.1.0", lang = options.lang or "en",
+        version = options.version or Client.VERSION, lang = options.lang or "en",
     }, Client)
 end
 

@@ -16,7 +16,7 @@ Extract it into an empty directory and run these commands there.
 
 ```bash
 sha256sum --check SHA256SUMS.luarocks
-luarocks --lua-version=5.4 install --local ./luagram-scm-1.all.rock
+luarocks --lua-version=5.4 install --local ./luagram-*.all.rock
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```
@@ -34,11 +34,10 @@ unqualified `luarocks install luagram` would select that project. Use
 separate LuaRocks trees if you need both.
 
 Use [llewellyn/luagram](https://luarocks.org/modules/llewellyn/luagram)
-to select the correct publisher. LuaRocks uses `0.1.0-1` for the first
-packaging revision of LuaGram 0.1.0.
+to select the correct publisher. Omit the optional version to install the latest stable package.
 
 ```bash
-luarocks --lua-version=5.4 install --local llewellyn/luagram 0.1.0-1
+luarocks --lua-version=5.4 install --local llewellyn/luagram
 eval "$(luarocks --lua-version=5.4 path)"
 lua5.4 -e 'assert(require("luagram").new)'
 ```
@@ -46,7 +45,8 @@ lua5.4 -e 'assert(require("luagram").new)'
 Alternatively, install the prebuilt portable rock directly from GitHub.
 
 ```bash
-luarocks --lua-version=5.4 install --local https://github.com/octoleo/luagram/releases/download/v0.1.0/luagram-0.1.0-1.all.rock
+gh release download --repo octoleo/luagram --pattern "*.all.rock"
+luarocks --lua-version=5.4 install --local ./luagram-*.all.rock
 ```
 
 The checksums attached to [GitHub Releases](https://github.com/octoleo/luagram/releases)
@@ -68,7 +68,7 @@ The script packages only files listed in the portable rockspec plus the
 license. It builds the binary rock from the source rock, installs it in an
 empty temporary tree and imports every module with the repository and native
 libraries removed from the Lua search paths. No Telegram credentials are used.
-To test a versioned build locally, run `bash tools/package-rock v0.1.0`.
+To test a versioned build locally, run `bash tools/package-rock "$(packaging/release-tag.sh)"`.
 The script does not create tags or publish packages.
 
 ## Ubuntu and the VDM APT repository
@@ -99,9 +99,9 @@ tests/deb.sh 0~git1
 The smoke test checks the file list, ownership, hashes, Lua 5.3–5.5 paths
 and isolated imports on Lua 5.3 and 5.4, plus 5.5 when available.
 
-## Release checklist
+## Configure the publisher once
 
-1. If publishing to [LuaRocks](https://luarocks.org/docs), create an API key
+1. For [LuaRocks](https://luarocks.org/docs), create an API key
    in the intended publisher account. The account that owns this key
    determines the namespace. Verify its username matches the install
    command above and save the key using the hidden GitHub CLI prompt.
@@ -115,17 +115,31 @@ and isolated imports on Lua 5.3 and 5.4, plus 5.5 when available.
    `vdm-packages` GitHub environment. The token needs package write access
    for OctoLeo. The `VDM_PACKAGES_URL` variable defaults to
    `https://get.vastdevelopmentmethod.com`. Never put a token in the URL.
-3. Confirm the checks for the intended commit passed. Publish a stable
-   GitHub release from that commit with a tag of the form `vMAJOR.MINOR.PATCH`.
-   For example, `v0.1.0` produces the rock version `0.1.0-1`.
-4. Verify the GitHub release has the versioned rockspec, both rocks, the
-   Debian package and both checksum files. The Debian job compares the
-   public downloads on Noble and Resolute with the tested artifact and
-   fails if credentials are missing or a version has conflicting bytes.
-   When the LuaRocks key is configured, verify the published version by
-   installing it from the publisher's namespace in a fresh tree.
 
-Pull requests and pushes to main only build and test development artifacts.
-Only published stable releases in `octoleo/luagram` run the publishing job.
-Without the registry key the release assets remain available on GitHub.
-The workflow does not overwrite existing assets or registry versions.
+## Automatic releases
+
+Each push to `main` runs **LuaGram packages**. The workflow calls the portable,
+native and Telegram workflows for that same commit and builds both packages.
+Only after the checks succeed does it publish the six GitHub assets, verify
+their downloads, install from LuaRocks and compare both VDM feeds. Pull
+requests build and test candidate packages without publishing anything.
+The live account opt-in remains in [the live test guide](live.md).
+
+The highest stable Git tag is the starting point. The workflow examines
+commit subjects since that tag. Use a Conventional Commits subject on the
+commit that lands on main, including the title when squash merging.
+
+- A breaking change like `feat(api)!: replace session format` advances the major version.
+- A feature like `feat: add QR login` advances the minor version.
+- Other changes advance the patch version.
+
+The highest requested bump wins. Both packages use this version, with
+LuaRocks appending its packaging revision. Installed clients report it as
+`require("luagram").VERSION`. A source checkout reports `scm`.
+For a manual stable release, publishing an explicit GitHub tag still works.
+
+Release runs queue so that two pushes cannot choose the same next version.
+If a registry fails, rerun the failed jobs on the original run. An existing
+tag on that commit is reused. Existing assets are checked and a mismatch fails
+the run. A fresh run on an older untagged commit cannot supersede its released
+descendant. The workflow never removes an older release.

@@ -32,9 +32,9 @@ async def provision(app_id, app_hash):
     if not re.fullmatch(r"\+[1-9][0-9]{4,14}", phone):
         raise ValueError("invalid phone number")
     session = MemorySession()
+    # Telethon supplies its own version for this provisioning connection.
     client = TelegramClient(session, app_id, app_hash, device_model="LuaGram Linux test",
-                            app_version="0.1.0", receive_updates=False,
-                            request_retries=1, flood_sleep_threshold=0)
+                            receive_updates=False, request_retries=1, flood_sleep_threshold=0)
     try:
         await client.connect()
         challenge = await client.send_code_request(phone)
