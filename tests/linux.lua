@@ -9,6 +9,14 @@ assert(math.type(io.now()) == "integer" and io.now() > 0)
 assert(#io.random(1) == 1 and #io.random(1024) == 1024)
 assert(not pcall(io.random, 0) and not pcall(io.random, 1025))
 
+-- Repeat the full SRP vector using OpenSSL, including binary salts.
+assert(loadfile("tests/srp.lua"))(io)
+local ph1 = ("\0"):rep(32)
+assert(not pcall(io.pbkdf2_sha512, "short", "salt", 100000))
+assert(not pcall(io.pbkdf2_sha512, ph1, "", 100000))
+assert(not pcall(io.pbkdf2_sha512, ph1, ("s"):rep(257), 100000))
+assert(not pcall(io.pbkdf2_sha512, ph1, "salt", 99999))
+
 local text = "LuaGram\0live test\n"
 assert(io.sha1(text) == hex("2c241b5309e6ea8e134f96359be8f1a411f49818"))
 assert(io.sha256(text) == hex("87f8e43cb0bb54933504b21a3417defdf889f687c61c0b248999db0a7a77171a"))

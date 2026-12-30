@@ -158,10 +158,9 @@ registering their own API application. Each device creates its own session.
 A distributed app cannot guarantee secrecy of an embedded API hash. Keep the
 app credentials out of public source and never ship a user's login or a CI key.
 
-The [local login helper](live.md) provisions a fresh authorized session for
-desktop tests. The portable API below is for a host that has already
-established a **dedicated MTProto authorization key** on the correct DC.
-Neither QR login nor a telephone code replaces that transport step.
+Use [native authorization](authorization.md) to create a fresh production
+key before requesting a QR code. The [local login helper](live.md) remains
+available for provisioning desktop integration tests.
 
 Use `auth = client:auth(api_hash)` and discard this object after login.
 
@@ -172,11 +171,10 @@ Use `auth = client:auth(api_hash)` and discard this object after login.
 - `auth:code(phone, done)` requests a login challenge. Honor its returned
   delivery method. For a code, call `auth:sign_in(phone, phone_code_hash,
   code, done)` with a string so leading zeros survive.
-- `SESSION_PASSWORD_NEEDED` requires a host SRP provider.
-  `auth:password(proof, done)` fetches fresh parameters and calls the
-  supplied `proof(params)`, which must return Telegram's
-  `inputCheckPasswordSRP`. Use an established implementation. The portable
-  library does not collect or store a plaintext password.
+- For `SESSION_PASSWORD_NEEDED`, fetch `account.getPassword`, call
+  `authorize.proof(adapter, params, password, done)` and send the
+  returned proof via `auth.checkPassword`. The original synchronous
+  `auth:password(proof, done)` accepts a host-supplied provider.
 - `client:logout(done)` revokes this session. Remove its local credentials
   and sensitive caches after confirmed revocation. Handle additional login
   challenges via the [typed API](schema.md) or [TDLib](tdlib.md).

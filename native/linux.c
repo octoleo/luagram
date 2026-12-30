@@ -44,6 +44,26 @@ static int sha1(lua_State *L) { return digest(L, EVP_sha1()); }
 static int sha256(lua_State *L) { return digest(L, EVP_sha256()); }
 static int md5(lua_State *L) { return digest(L, EVP_md5()); }
 
+/* Telegram SRP takes PH1, a 32-byte binary hash, never the user's raw password. */
+static int pbkdf2_sha512(lua_State *L) {
+    size_t ph1_len, salt_len;
+    luaL_checktype(L, 1, LUA_TSTRING);
+    luaL_checktype(L, 2, LUA_TSTRING);
+    const char *ph1 = lua_tolstring(L, 1, &ph1_len);
+    const unsigned char *salt = (const unsigned char *)lua_tolstring(L, 2, &salt_len);
+    lua_Integer iterations = luaL_checkinteger(L, 3);
+    luaL_argcheck(L, ph1_len == 32, 1, "expected 32 bytes");
+    luaL_argcheck(L, salt_len > 0 && salt_len <= 256, 2, "invalid SRP salt size");
+    luaL_argcheck(L, iterations == 100000, 3, "expected 100000 iterations");
+    unsigned char result[64];
+    int ok = PKCS5_PBKDF2_HMAC(ph1, (int)ph1_len, salt, (int)salt_len,
+                               (int)iterations, EVP_sha512(), (int)sizeof result, result);
+    if (ok == 1) lua_pushlstring(L, (const char *)result, sizeof result);
+    OPENSSL_cleanse(result, sizeof result);
+    if (ok != 1) return luaL_error(L, "PBKDF2 unavailable");
+    return 1;
+}
+
 /* Telegram small-file checksums, streamed to avoid retaining the upload. */
 static int md5_close(lua_State *L) {
     EVP_MD_CTX **p = luaL_checkudata(L, 1, MD5_CTX_NAME);
@@ -222,6 +242,7 @@ done:
 int luaopen_luagram_linux_native(lua_State *L) {
     static const luaL_Reg functions[] = {
         {"random", random_bytes}, {"sha1", sha1}, {"sha256", sha256}, {"ige", ige},
+        {"pbkdf2_sha512", pbkdf2_sha512},
         {"md5", md5}, {"md5_new", md5_new}, {"gunzip", gunzip}, {"post", post},
         {NULL, NULL}
     };

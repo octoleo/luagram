@@ -55,6 +55,16 @@ jobs:
           persist-credentials: false
       - name: Build a clean runner without credentials or PR artifacts
         run: docker build --file Dockerfile.live --tag luagram-live:ci .
+      - name: Verify a fresh MTProto key and request a private QR token without scanning
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          ulimit -c 0
+          printf '%s\n%s\n' "$TELEGRAM_API_ID" "$TELEGRAM_API_HASH" |
+            docker run --rm --interactive --read-only --cap-drop=ALL --memory=128m \
+              --security-opt=no-new-privileges --pids-limit=64 --ulimit core=0 --log-driver=none \
+              --entrypoint lua5.4 luagram-live:ci -E tools/verify_qr.lua
       - name: Restore twice, then test sends, replies, edits, file transfers and deletion in Saved Messages
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}

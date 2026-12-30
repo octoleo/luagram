@@ -8,6 +8,7 @@ function M.new()
         random = native.random,
         sha1 = native.sha1,
         sha256 = native.sha256,
+        pbkdf2_sha512 = native.pbkdf2_sha512,
         ige = native.ige,
         md5 = native.md5,
         md5_new = native.md5_new,

@@ -23,6 +23,10 @@ function M.new(ctx)
         return t.epoch_sec
     end
 
+    if ctx.clock and ctx.clock.millis then
+        function adapter.millis() return ctx.clock:millis() end
+    end
+
     function adapter.random(count)
         return ctx.random:bytes(count)
     end
