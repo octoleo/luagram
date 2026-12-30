@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Build both rocks from the same checkout. No Telegram session or Git access needed.
 set -euo pipefail
+export LC_ALL=C TZ=UTC
+unset ZIP ZIPOPT UNZIP UNZIPOPT
+umask 022
 cd "$(dirname "$0")/.."
 if (( $# > 1 )) || [[ $# == 1 && ! $1 =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
     echo "Usage: tools/package-rock [vMAJOR.MINOR.PATCH]" >&2
@@ -11,13 +14,26 @@ tag=${1:-}
 version=${tag#v}
 name="luagram-${version:-scm}-1"
 template=luagram-scm-1.rockspec
+epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || stat -c %Y "$template")}
+[[ $epoch =~ ^[0-9]+$ ]]
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 out="$PWD/dist"
 mkdir -p "$out" "$work/luagram"
+[[ ! -L luagram && -f $template && ! -L $template ]]
 if [[ -n $tag ]]; then
     sed -e "s/^version = \"scm-1\"$/version = \"$version-1\"/" \
         -e "/^source = {$/a\\    tag = \"$tag\"," "$template" > "$work/$name.rockspec"
+    # LuaRocks may build from the source rock or directly from the Git tag.
+    # Ship the stamp in the rockspec so both routes install the same module.
+    [[ -f luagram/client.lua && ! -L luagram/client.lua ]]
+    sed "s/^Client\.VERSION = \"scm\"$/Client.VERSION = \"$version\"/" luagram/client.lua > "$work/client.lua"
+    {
+        echo 'build.patches = { ["version.patch"] = [=['
+        diff -u --label a/luagram/client.lua --label b/luagram/client.lua \
+            luagram/client.lua "$work/client.lua" || [[ $? == 1 ]]
+        echo ']=] }'
+    } >> "$work/$name.rockspec"
 else
     cp "$template" "$work/"
 fi
@@ -33,10 +49,29 @@ for _, path in pairs(spec.build.modules) do
 end
 LUA
 mapfile -t modules < "$work/modules"
+for path in LICENSE "${modules[@]}"; do
+    [[ -f $path && ! -L $path ]]
+done
 cp --parents LICENSE "${modules[@]}" "$work/luagram/"
+
+# Repack both ZIPs from explicit lists. LuaRocks chooses its own file order
+# and timestamps when writing an all.rock, which would change retry hashes.
+archive() (
+    local target=$1
+    shift
+    for path; do [[ -f $path && ! -L $path ]]; done
+    chmod 0644 "$@"
+    touch --date="@$epoch" "$@"
+    printf '%s\n' "$@" | sort | zip -X -q -9 "$target" -@
+)
+
 cd "$work"
-zip -qr "$name.src.rock" "$name.rockspec" luagram
+archive "$name.src.rock" "$name.rockspec" luagram/LICENSE "${modules[@]/#/luagram/}"
 luarocks --lua-version=5.4 build --pack-binary-rock "./$name.src.rock"
+unzip -q "$name.all.rock" -d binary
+[[ -z $(find binary -type l -print -quit) ]]
+rm "$name.all.rock"
+(cd binary && archive "../$name.all.rock" "$name.rockspec" rock_manifest doc/LICENSE "${modules[@]/#/lua/}")
 luarocks --lua-version=5.4 --tree="$work/test" install "./$name.all.rock"
 
 # Exercise the registry's publisher-specific lookup without contacting it.
@@ -49,10 +84,11 @@ if [[ -n $tag ]]; then
     luarocks --lua-version=5.4 --only-server="file://$work/registry" \
         --tree="$work/scoped" install llewellyn/luagram
     cmp luagram/luagram.lua scoped/share/lua/5.4/luagram.lua
+    cmp client.lua scoped/share/lua/5.4/luagram/client.lua
 fi
 
 # Disable the default search paths so source files cannot mask missing modules.
-lua5.4 -E - "$name.rockspec" <<'LUA'
+lua5.4 -E - "$name.rockspec" "${version:-scm}" <<'LUA'
 package.path, package.cpath = "test/share/lua/5.4/?.lua", ""
 local spec = {}
 assert(loadfile(arg[1], "t", spec))()
@@ -60,6 +96,7 @@ for module in pairs(spec.build.modules) do
     assert(require(module))
 end
 assert(require("luagram").new)
+assert(require("luagram").VERSION == arg[2], "wrong packaged LuaGram version")
 assert(require("luagram.tl").layer == require("luagram.schema_extra").layer)
 print("Portable LuaRock installed and imported successfully")
 LUA

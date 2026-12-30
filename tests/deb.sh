@@ -38,13 +38,14 @@ for abi in 5.3 5.4 5.5; do
     done < "$work/expected"
 
     if [[ $abi == 5.5 ]] && ! command -v lua5.5 >/dev/null; then continue; fi
-    "lua$abi" -E - "$tree" "$abi" <<'LUA'
+    "lua$abi" -E - "$tree" "$abi" "$1" <<'LUA'
 assert(_VERSION == "Lua " .. arg[2])
 package.path, package.cpath = arg[1] .. "/?.lua", ""
 local spec = {}
 assert(loadfile("../spec", "t", spec))()
 for name in pairs(spec.build.modules) do assert(require(name)) end
 assert(type(require("luagram").new) == "function")
+assert(require("luagram").VERSION == arg[3], "wrong packaged LuaGram version")
 assert(require("luagram.tl").layer == require("luagram.schema_extra").layer)
 print("Debian package imports passed on " .. _VERSION)
 LUA

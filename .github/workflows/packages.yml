@@ -3,15 +3,63 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
   release:
     types: [published]
 
 permissions:
   contents: read
 
+# Hold the queue until every registry has been checked. PRs never take the
+# release lock and never receive publishing credentials.
+concurrency:
+  group: luagram-packages-${{ github.event_name == 'pull_request' && github.run_id || 'release' }}
+  queue: max
+
 jobs:
+  # PRs already run these workflows independently. On main the same jobs
+  # gate publication of the exact checkout, including enabled live tests.
+  checks:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/check.yml
+  telegram:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/telegram.yml
+    secrets: inherit
+
+  plan:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test version selection and retries
+        run: bash tests/release.sh
+      - name: Select the version for this commit
+        id: version
+        env:
+          MANUAL_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          args=()
+          if [[ $GITHUB_EVENT_NAME == release ]]; then args+=("$MANUAL_TAG"); fi
+          tag=$(packaging/release-tag.sh "${args[@]}")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "Selected $tag for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if [[ $GITHUB_REPOSITORY == octoleo/luagram && $GITHUB_EVENT_NAME != pull_request &&
+                ( $GITHUB_REF == refs/heads/main || $GITHUB_EVENT_NAME == release ) ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   package:
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -22,21 +70,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y lua5.4 liblua5.4-dev luarocks zip unzip
-      - name: Build, install and import the portable rock
+      - name: Build twice and compare both installed rocks
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
-            bash tools/package-rock "$TAG"
-          else
-            # Exercise stable rockspec generation without publishing a version.
-            bash tools/package-rock v0.0.0
-            (cd dist && sha256sum --check SHA256SUMS.luarocks)
-            rm dist/luagram-0.0.0-1.*
-            bash tools/package-rock
-          fi
-          cd dist
-          sha256sum --check SHA256SUMS.luarocks
+          bash tools/package-rock "$TAG"
+          cp dist/SHA256SUMS.luarocks "$RUNNER_TEMP/first"
+          bash tools/package-rock "$TAG"
+          (cd dist && sha256sum --check "$RUNNER_TEMP/first" && sha256sum --check SHA256SUMS.luarocks)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: luagram-luarocks
@@ -47,46 +88,11 @@ jobs:
             dist/luagram-*.rockspec
             dist/SHA256SUMS.luarocks
 
-  publish:
-    needs: [package, debian]
-    if: github.repository == 'octoleo/luagram' && github.event_name == 'release' && github.event.release.prerelease == false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: luagram-luarocks
-      - name: Attach verified packages to the published release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          sha256sum --check SHA256SUMS.luarocks
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
-            ./*.all.rock ./*.src.rock ./*.rockspec SHA256SUMS.luarocks
-      - name: Install LuaRocks uploader
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y luarocks lua-sec lua-socket lua-dkjson
-      - name: Publish to LuaRocks when configured
-        env:
-          LUAROCKS_API_KEY: ${{ secrets.LUAROCKS_API_KEY }}
-        run: |
-          if [[ -z "$LUAROCKS_API_KEY" ]]; then
-            echo "GitHub assets uploaded. LuaRocks skipped because LUAROCKS_API_KEY is unset." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          luarocks upload --temp-key="$LUAROCKS_API_KEY" ./*.rockspec ./*.src.rock
-
   debian:
     name: Build and verify the Debian package
-    if: github.event_name != 'release' || github.event.release.prerelease == false
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    outputs:
-      version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -96,19 +102,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y dpkg-dev lua5.3 lua5.4
       - name: Build and import all portable modules outside the checkout
-        id: build
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          version="0~git$GITHUB_RUN_NUMBER"
-          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
-            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            version="${TAG#v}"
-          fi
-          packaging/build-deb.sh "$version"
-          tests/deb.sh "$version"
+          packaging/build-deb.sh "$VERSION"
+          tests/deb.sh "$VERSION"
           (cd dist && sha256sum ./*.deb > SHA256SUMS.debian)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: luagram-debian
@@ -117,11 +116,10 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS.debian
 
-  publish-debian:
-    name: Publish the Debian package to GitHub and VDM
-    needs: [debian, package]
-    if: github.repository == 'octoleo/luagram' && github.event_name == 'release' && github.event.release.prerelease == false
-    environment: vdm-packages
+  release:
+    name: Publish and verify GitHub release
+    needs: [plan, checks, telegram, package, debian]
+    if: needs.plan.outputs.publish == 'true' && github.repository == 'octoleo/luagram' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -132,26 +130,58 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: luagram-debian
+          pattern: luagram-*
+          merge-multiple: true
           path: dist
-      - name: Attach the tested Debian package to the release
-        working-directory: dist
+      - name: Publish exactly the tested commit and compare all downloads
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: packaging/publish-github.sh "$TAG"
+
+  publish:
+    name: Publish and install from LuaRocks
+    needs: [plan, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: luagram-luarocks
+          path: dist
+      - name: Install LuaRocks uploader
         run: |
-          sha256sum --check SHA256SUMS.debian
-          for asset in ./*.deb ./SHA256SUMS.debian; do
-            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "${asset#./}" --dir verified; then
-              cmp "$asset" "verified/$asset"
-            else
-              gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$asset"
-            fi
-          done
-      - name: Publish and compare public downloads for Noble and Resolute
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 liblua5.4-dev luarocks lua-sec lua-socket lua-dkjson unzip
+      - name: Publish and verify the publisher-scoped package
         env:
-          VERSION: ${{ needs.debian.outputs.version }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          LUAROCKS_API_KEY: ${{ secrets.LUAROCKS_API_KEY }}
+        run: packaging/publish-luarocks.sh "$VERSION"
+
+  publish-debian:
+    name: Publish and verify Noble and Resolute packages on VDM
+    needs: [plan, release]
+    environment: vdm-packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: luagram-debian
+          path: dist
+      - name: Compare public APT downloads to the tested package
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
           VDM_PACKAGES_URL: ${{ vars.VDM_PACKAGES_URL }}
           VDM_PACKAGES_USER: ${{ vars.VDM_PACKAGES_USER }}
           VDM_PACKAGES_TOKEN: ${{ secrets.VDM_PACKAGES_TOKEN }}
-        run: packaging/publish-vdm-deb.sh "$VERSION"
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.debian)
+          packaging/publish-vdm-deb.sh "$VERSION"

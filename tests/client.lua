@@ -4,6 +4,8 @@ local peers = require("luagram.peers")
 local session = require("luagram.session")
 local t = fixture()
 local c = t.client
+assert(c.version == require("luagram").VERSION)
+assert(require("luagram").new(t.io, t.session, { transport = c.transport, version = "my-app" }).version == "my-app")
 local bytes = session.encode(t.session)
 assert(#bytes == 266 and session.decode(bytes).test)
 t.session.salt = "12345678"

@@ -14,6 +14,7 @@ local function fixture()
         if t.calls == 1 or self.needs_init then
             assert(request._ == "invokeWithLayer" and request.layer == tl.layer)
             assert(request.query._ == "initConnection" and request.query.api_id == 123)
+            assert(request.query.app_version == t.client.version)
             request = request.query.query
             self.needs_init = nil
         end

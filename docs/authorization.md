@@ -1,8 +1,8 @@
 # Fresh authorization on a Lua host
 
 The portable checkout can create a production MTProto key, request a QR
-token and complete Telegram two-step verification. LuaRocks release 0.1.0
-predates these additions. Applications should load these modules only while
+token and complete Telegram two-step verification.
+Applications should load these modules only while
 signing in. See the [host interface](transport.md) for the adapter requirements.
 
 ## Check the host without an account
