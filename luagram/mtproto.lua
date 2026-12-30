@@ -97,7 +97,17 @@ local function send_frame(self, job, polling)
     end
     local seq = self.seq + (polling and 0 or 1)
     local id = next_id(self)
-    local raw = message(id, seq, polling and (job.final and flush or wait) or job.payload)
+    -- http_wait is HTTP-specific. A socket receives updates as they arrive.
+    -- Use a non-content-related ping to bound waits on an idle connection.
+    local body = job.payload
+    if polling then
+        if self.io.streaming and self.io.streaming() then
+            body = pack("<I4", PING) .. fixed(self.io.random(8), 8)
+        else
+            body = job.final and flush or wait
+        end
+    end
+    local raw = message(id, seq, body)
     local outer, outer_seq = id, seq
     if #self.acks > 0 or #self.pongs > 0 then
         local items = {raw}
@@ -307,8 +317,15 @@ local function abandon(self, job, ...)
 end
 
 local function post(self, job, polling)
-    local ok, packet = pcall(send_frame, self, job, polling)
-    if not ok then return finish(self, job, nil, "mtproto_encode_failed") end
+    -- On a stream the result may follow an ACK in a separate message.
+    -- Drain that stream without creating another response for each ACK.
+    local read = polling and not job.final and self.io.receive and self.io.streaming
+        and self.io.streaming() and (job.payload or (self.io.queued and self.io.queued()))
+    local ok, packet
+    if not read then
+        ok, packet = pcall(send_frame, self, job, polling)
+        if not ok then return finish(self, job, nil, "mtproto_encode_failed") end
+    end
     local delivered = false
     local function response(data, err)
         if delivered then return end
@@ -326,9 +343,9 @@ local function post(self, job, polling)
                 self.offset = self.offset + batch.time - batch.now
                 if batch.time < self.second then self.second = 0 end
             end
-            if not polling then self.seq = self.seq - 2 end
+            if not job.frame.polling then self.seq = self.seq - 2 end
             job.retries = job.retries+1
-            return post(self, job, polling)
+            return post(self, job, job.frame.polling)
         end
         if job.final then return finish(self, job) end
         if batch.result or batch.err or not job.payload then
@@ -347,7 +364,9 @@ local function post(self, job, polling)
         job.polls = job.polls+1
         return post(self, job, true)
     end
-    local sent, reason = pcall(self.io.post, self.url, packet, response)
+    local sent, reason
+    if read then sent, reason = pcall(self.io.receive, response)
+    else sent, reason = pcall(self.io.post, self.url, packet, response) end
     if not sent then
         if delivered then error(reason, 0) end -- consumer callback failed
         response(nil, "transport_failed")
@@ -383,7 +402,7 @@ local function new(io, session)
     assert(kid ~= zero, "invalid key identifier")
     return setmetatable({
         io=io, auth=auth, key_id=kid, id=fixed(io.random(8),8),
-        salt=fixed(session.salt or zero,8), offset=0, seq=0, second=0,
+        salt=fixed(session.salt or zero,8), offset=session.time_offset or 0, seq=0, second=0,
         recent={}, seen={}, acks={}, pongs={}, busy=false,
         url=url,
     }, Transport)

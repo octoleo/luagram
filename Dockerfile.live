@@ -17,6 +17,8 @@ RUN apt-get update \
 WORKDIR /opt/luagram
 COPY --from=build /build/linux_native.so ./luagram/
 COPY LICENSE luagram.lua ./
+COPY tools/verify_qr.lua ./tools/
+COPY luagram/authorize.lua luagram/big.lua luagram/challenge.lua luagram/exchange.lua luagram/kdf.lua luagram/srp.lua ./luagram/
 COPY luagram/actions.lua luagram/aes.lua luagram/auth.lua luagram/client.lua \
      luagram/linux.lua luagram/media.lua luagram/messages.lua luagram/mtproto.lua \
      luagram/peers.lua luagram/preview.lua luagram/schema.lua luagram/schema_extra.lua \

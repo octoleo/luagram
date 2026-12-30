@@ -3,7 +3,7 @@ LUA_PKG ?= lua5.4
 LUA_CFLAGS ?= $(shell pkg-config --cflags $(LUA_PKG))
 CFLAGS ?= -O2
 SOFLAGS = -std=c11 -fPIC -shared -Wall -Wextra -Wpedantic -Werror
-SUITES = tl mtproto client actions media tdlib xtapp live pair_peers pair footprint
+SUITES = tl mtproto authorize exchange srp client actions media tdlib xtapp live pair_peers pair footprint
 
 .PHONY: test native check test-native test-tdlib clean
 

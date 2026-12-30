@@ -29,3 +29,12 @@ luagram/**
 !luagram/sponsors.lua
 !luagram/sync.lua
 !luagram/tl.lua
+!tools/
+tools/**
+!tools/verify_qr.lua
+!luagram/authorize.lua
+!luagram/big.lua
+!luagram/challenge.lua
+!luagram/exchange.lua
+!luagram/kdf.lua
+!luagram/srp.lua

@@ -148,6 +148,28 @@ local function peer()
     assert(seq == 1 and body == rpc)
     return client, events, id
 end
+-- Streaming transports consume a second packet without duplicating the
+-- RPC. A standalone idle poll sends a service ping rather than http_wait.
+do
+    local t, e, id = peer()
+    local read
+    t.io.streaming = function() return true end
+    t.io.receive = function(done) read = done end
+    e.deliver(packet(message(5,0,container())))
+    assert(read and not e.value and #e.sent == 1)
+    read(packet(message(9,0,result(id))))
+    assert(e.value == yes and #e.sent == 1)
+    t:poll(e.complete)
+    local ping_id, seq, body = inspect(e.sent[2])
+    assert(seq == 2 and unpack("<I4",body) == 0x7abe77ec and #body == 12)
+    e.deliver(packet(message(13,0,pack("<I4",0x347773c5) .. ping_id .. body:sub(5))))
+    assert(e.value == true and not t.busy)
+    t.io.queued = function() return true end
+    t:poll(e.complete)
+    read(packet(message(17,0,container())))
+    assert(e.count == 3 and #e.sent == 2)
+end
+
 
 -- Service-only response, piggybacked ACKs, compressed result, duplicate host
 -- callback and a second RPC in the same connection.

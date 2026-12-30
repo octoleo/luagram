@@ -17,10 +17,9 @@ testing.
 supplies HTTPS, random bytes, hashes, time and gzip. LuaGram handles encryption,
 packet validation, requests, updates and Telegram's binary types. Start with
 [the Linux test](docs/live.md) or the [host interface](docs/transport.md).
-A new installation needs a dedicated Telegram authorization key. The Linux
-test helper creates it locally with Telethon, then exits. There is no persistent
-Python service. The portable library cannot yet negotiate that initial key
-on its own.
+The current checkout can [create a fresh key and sign in by QR](docs/authorization.md)
+with optional Telegram two-step verification. LuaRocks 0.1.0 predates these
+changes. The existing Docker messaging tests still use dedicated saved sessions.
 
 **Native TDLib** uses Telegram's C++ library through a small Lua binding to
 `libtdjson`. On supported desktop hosts this gives you TDLib's login state

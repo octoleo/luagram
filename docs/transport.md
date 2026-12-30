@@ -4,7 +4,8 @@
 existing authorization key for the selected data center. A new instance creates
 a fresh 64-bit session identifier. Its replay window, content counter and
 acknowledgements live only in that instance. The library handles cloud chats.
-It does not implement Telegram Secret Chats or negotiate a new authorization key.
+Use [native authorization](authorization.md) to create a new key. Telegram
+Secret Chats remain outside this library.
 
 ## Host interface
 
@@ -34,6 +35,8 @@ strings, including embedded zeros.
 | `io.gunzip(data, size)` | Decode gzip with CRC and size validation. Reject expansion above the requested size or the host limit. |
 | `io.ige(data, key, iv, decrypt)` | Optional native AES-256-IGE using a 32-byte key and 32-byte IV. The portable implementation uses lookup tables and offers no constant-time guarantee. |
 | `io.update(raw)` | Optional handler for unsolicited TL objects received during a request or poll. |
+| `io.streaming()` | Optional function returning true for a persistent socket. Polls use a service ping on that route. |
+| `io.receive(done)`, `io.queued()` | Optional socket reader and queue predicate. Drain a pending RPC result or unsolicited packet without sending another request. |
 | `io.salt(raw)` | Optional handler for a changed server salt. |
 
 The host owns state persistence. Handlers run while a request is in progress.
